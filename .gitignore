@@ -1,0 +1,8 @@
+
+/config.json
+
+# local screenshot profile / scratch
+_tmp-edge-profile/
+_tmp/
+state/
+data/

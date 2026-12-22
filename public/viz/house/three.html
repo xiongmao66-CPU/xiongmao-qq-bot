@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TA · 大平层 3D</title>
+<style>
+  :root { --cyan:#67e8f9; --line:rgba(103,232,249,.22); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:#04070b; overflow:hidden;
+    font-family:"Microsoft YaHei","PingFang SC",sans-serif; color:#cfe9f5; }
+  #c3d { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; filter: saturate(1.06) contrast(1.03); }
+#vignette { position:fixed; inset:0; pointer-events:none; z-index:2; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 52%, rgba(0,0,0,.42) 100%); }
+  #c3d:active { cursor:grabbing; }
+  #live2d { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
+  .hud { position:fixed; z-index:5; pointer-events:none; }
+  .top-left { left:22px; top:18px; }
+  .title { font-size:15px; letter-spacing:2px; color:#dff8ff; }
+  .title b { color:var(--cyan); font-weight:500; }
+  .sub { margin-top:6px; font-size:11px; color:rgba(160,200,225,.7); letter-spacing:1px; }
+  .card { margin-top:12px; padding:10px 14px; border:1px solid var(--line);
+    background:rgba(6,12,20,.55); backdrop-filter:blur(6px); border-radius:2px;
+    font-size:12px; line-height:1.9; min-width:180px; }
+  .card .k { color:rgba(150,190,215,.65); margin-right:8px; }
+  .card .v { color:#bff0ff; }
+  .top-right { right:22px; top:18px; text-align:right; }
+  .clock { font:20px/1 Consolas,monospace; color:#dff8ff; letter-spacing:2px; }
+  .mode { margin-top:6px; font-size:11px; color:rgba(160,200,225,.7); letter-spacing:2px; }
+  .hint { left:22px; bottom:16px; font-size:11px; color:rgba(140,180,205,.6); letter-spacing:1px; }
+  .hint a { color:rgba(160,220,240,.8); text-decoration:none; border-bottom:1px solid rgba(160,220,240,.3); pointer-events:auto; }
+  body.fp .hint { bottom:58px; }
+  .fpbar { left:50%; bottom:16px; transform:translateX(-50%); display:none;
+    gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;
+    pointer-events:auto; z-index:7;
+    background:rgba(4,10,16,.78); border:1px solid rgba(103,232,249,.22);
+    border-radius:16px; padding:8px 10px; box-shadow:0 8px 30px rgba(0,0,0,.35);
+    backdrop-filter:blur(8px); }
+  .fpbar .tag { color:#9fd3ff; font-size:11px; font-weight:600; letter-spacing:1px;
+    border-right:1px solid rgba(103,232,249,.18); padding-right:9px; margin-right:4px; }
+  .fpbar button { background:rgba(20,43,70,.55); color:#bff0ff; border:1px solid var(--line);
+    border-radius:999px; padding:7px 13px; font-size:12px; cursor:pointer; letter-spacing:1px;
+    font-family:inherit; }
+  .fpbar button:hover { border-color:var(--cyan); }
+  .fpbar button.on { background:rgba(103,232,249,.18); border-color:var(--cyan);
+    color:#eaffff; font-weight:600; }
+  .gallerybar { left:50%; bottom:64px; transform:translateX(-50%); display:none;
+    gap:6px; align-items:center; pointer-events:auto; z-index:8;
+    background:rgba(4,10,16,.82); border:1px solid rgba(103,232,249,.2);
+    border-radius:999px; padding:6px 9px; }
+  .gallerybar.show { display:flex; }
+  .gallerybar span { font-size:10px; color:#8fc8df; letter-spacing:1px; padding:0 4px; }
+  .gallerybar button { background:rgba(20,43,70,.55); color:#bff0ff;
+    border:1px solid rgba(103,232,249,.22); border-radius:999px;
+    padding:5px 10px; font-size:11px; cursor:pointer; font-family:inherit; }
+  .gallerybar button:hover { border-color:var(--cyan); }
+  .viewbtn { position:fixed; right:22px; top:86px; z-index:8; pointer-events:auto;
+    background:rgba(6,12,20,.78); color:#bff0ff; border:1px solid rgba(103,232,249,.35);
+    border-radius:999px; padding:8px 14px; font:12px/1 inherit; letter-spacing:1px;
+    cursor:pointer; backdrop-filter:blur(6px);
+    box-shadow:0 0 18px rgba(103,232,249,.12); }
+  .viewbtn:hover { border-color:var(--cyan); color:#eaffff; }
+  .viewbtn.on { border-color:var(--cyan); color:#04131c;
+    background:linear-gradient(135deg,#22d3ee,#38bdf8); font-weight:600; }
+  .bubble { position:fixed; z-index:6; transform:translate(-50%,-100%);
+    padding:6px 12px; font-size:12px; color:#eafaff; background:rgba(4,10,16,.88);
+    border:1px solid var(--line); border-radius:4px; white-space:nowrap; pointer-events:none;
+    box-shadow:0 0 18px rgba(103,232,249,.12); }
+  .bubble:after { content:""; position:absolute; left:50%; bottom:-6px; margin-left:-5px;
+    border:5px solid transparent; border-top-color:rgba(4,10,16,.88); }
+  #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:#04070b; z-index:20; font-size:13px; letter-spacing:2px; color:var(--cyan); }
+  #loading.hide { display:none; }
+
+  #actbar { position:fixed; right:22px; bottom:18px; z-index:9; display:flex; flex-wrap:wrap;
+    gap:6px; max-width:330px; justify-content:flex-end; pointer-events:auto; }
+  #actbar button { background:rgba(6,14,22,.82); color:#bff0ff; border:1px solid rgba(103,232,249,.28);
+    border-radius:999px; padding:7px 12px; font:12px/1 "Microsoft YaHei",sans-serif; cursor:pointer;
+    letter-spacing:1px; backdrop-filter:blur(6px); }
+  #actbar button:hover { border-color:var(--cyan); color:#eaffff; }
+  #actbar button.on { background:rgba(103,232,249,.18); border-color:var(--cyan); color:#eaffff; }
+  #tvmodal { position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center;
+    background:rgba(2,6,10,.82); backdrop-filter:blur(8px); }
+  #tvmodal.show { display:flex; }
+  #tvbox { width:min(1100px,92vw); background:#04080d; border:1px solid rgba(103,232,249,.3);
+    border-radius:8px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  #tvbox .bar { display:flex; align-items:center; gap:10px; padding:8px 12px;
+    border-bottom:1px solid rgba(103,232,249,.18); color:#9fd3ff; font-size:12px; }
+  #tvbox .bar button { margin-left:auto; background:rgba(20,43,70,.6); color:#bff0ff;
+    border:1px solid rgba(103,232,249,.25); border-radius:8px; padding:5px 10px; cursor:pointer; }
+  #tvbox video { display:block; width:100%; max-height:72vh; background:#000; }
+  @media (max-width:720px){ #actbar { right:10px; bottom:64px; max-width:240px; } }
+</style>
+</head>
+<body>
+<canvas id="c3d"></canvas>
+<canvas id="live2d"></canvas>
+<div id="vignette"></div>
+
+<div class="hud top-left">
+  <div class="title">TA · <b>大平层 3D</b></div>
+  <div class="sub" id="subhint">拖拽平移 · 滚轮缩放 · 遮挡自动透明</div>
+  <div class="card">
+    <div><span class="k">位置</span><span class="v" id="where">——</span></div>
+    <div><span class="k">正在</span><span class="v" id="activity">——</span></div>
+    <div><span class="k">情绪</span><span class="v" id="emotion">——</span></div>
+    <div><span class="k">冰箱</span><span class="v" id="fridge">——</span></div>
+    <div><span class="k">观看</span><span class="v">只读 · 不写入记忆</span></div>
+  </div>
+</div>
+
+<div class="hud top-right">
+  <div class="clock" id="clock">--:--</div>
+  <div class="mode" id="mode">——</div>
+</div>
+<button class="viewbtn" id="viewbtn" title="快捷键 F：切换第一人称 / 俯瞰">第一人称视角</button>
+
+<div class="hud hint" id="hint">拖拽平移 · 滚轮缩放 · <a href="#" id="fp-enter">TA第一人称</a> · <a href="./index.html">回到 2D 平面图</a></div>
+<div class="hud fpbar" id="fpbar">
+  <span class="tag">TA第一人称</span>
+  <button data-fp="her">她此刻</button>
+  <button data-room="her_room">她的房间</button>
+  <button data-room="living">客厅</button>
+  <button data-room="kitchen">厨房</button>
+  <button data-room="bathroom">卫生间</button>
+  <button data-room="laundry">家政间</button>
+  <button data-room="corridor">走廊</button>
+  <button data-room="balcony">阳台</button>
+  <button data-fp="exit">俯瞰</button>
+</div>
+<div class="bubble" id="bubble" style="display:none">——</div>
+
+<!-- 只读：这里只剩画质切换。原版的摸头/喂饭/倒水/陪玩/叫醒/开关灯/电视
+     都会 POST 到 houseviz 后端改她的状态，移植后一律不保留写入能力。 -->
+<div id="actbar">
+  <button id="qbtn">画质：中</button>
+</div>
+<div id="loading">正在搭建她的大平层…</div>
+
+<!-- 相对路径：这三套页面挂在 /viz/house/ 下，用绝对路径 /static/... 会打到别的地方。
+     目录是物理隔离的：这里的 three.js 是 r128 UMD，和 public/room 的 r160 ESM 不能同页共存，
+     所以整套 vendor 都随页面走，绝不复用 public/room/vendor。 -->
+<script src="./vendor/three.min.js"></script>
+<script src="./vendor/GLTFLoader.js"></script>
+<script src="./vendor/RoundedBoxGeometry.js"></script>
+<script src="./vendor/post/CopyShader.js"></script>
+<script src="./vendor/post/LuminosityHighPassShader.js"></script>
+<script src="./vendor/post/GammaCorrectionShader.js"></script>
+<script src="./vendor/post/FXAAShader.js"></script>
+<script src="./vendor/post/SSAOShader.js"></script>
+<script src="./vendor/post/DepthLimitedBlurShader.js"></script>
+<script src="./vendor/post/SimplexNoise.js"></script>
+<script src="./vendor/post/EffectComposer.js"></script>
+<script src="./vendor/post/RenderPass.js"></script>
+<script src="./vendor/post/ShaderPass.js"></script>
+<script src="./vendor/post/MaskPass.js"></script>
+<script src="./vendor/post/UnrealBloomPass.js"></script>
+<script src="./vendor/post/SSAOPass.js"></script>
+<script src="./house-data.js"></script>
+<script src="./three-app.js?v=135"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

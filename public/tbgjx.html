@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>贴吧怼人素材库 · 鲲澜</title>
+<style>
+  :root { --bg:#12151b; --panel:#1a1f28; --line:#2a3340; --fg:#e6edf3; --muted:#8b98a5; --accent:#58a6ff; --warn:#f0883e; --ok:#3fb950; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font: 15px/1.6 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
+  header { padding: 22px 28px 10px; border-bottom: 1px solid var(--line); }
+  h1 { margin:0 0 4px; font-size: 20px; letter-spacing: .5px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  main { max-width: 1080px; margin: 0 auto; padding: 18px 20px 60px; }
+  .searchrow { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin: 16px 0 10px; }
+  input[type=search] { flex:1 1 280px; min-width: 220px; padding: 11px 14px; font-size: 15px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; outline: none; }
+  input[type=search]:focus { border-color: var(--accent); }
+  button { padding: 10px 16px; font-size: 14px; color:#0d1117; background: var(--accent); border: 0; border-radius: 10px; cursor: pointer; font-weight: 600; }
+  button.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); font-weight: 400; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin: 10px 0 18px; }
+  .chip { padding: 5px 12px; border:1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 13px; cursor:pointer; background: transparent; }
+  .chip:hover { color: var(--fg); border-color: var(--accent); }
+  .meta { color: var(--muted); font-size: 13px; margin: 4px 0 10px; min-height: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 10px 0; }
+  .card .top { display:flex; gap: 8px; align-items:center; flex-wrap:wrap; margin-bottom: 6px; }
+  .tag { font-size: 12px; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.light { color: var(--ok); border-color: #2b4a33; }
+  .tag.mid { color: var(--warn); border-color: #5a3a1e; }
+  .tag.heavy { color: #ff7b72; border-color: #5c2a28; }
+  .reply { font-size: 16px; margin: 2px 0 4px; }
+  .note { color: var(--muted); font-size: 13px; }
+  .src { color: var(--accent); font-size: 12px; }
+  .empty { color: var(--muted); padding: 24px 0; }
+  .live { border-left: 3px solid var(--accent); }
+  a { color: var(--accent); }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .row { display:flex; gap: 8px; align-items:center; margin-top: 6px; }
+  .copy { padding: 4px 10px; font-size: 12px; border-radius: 8px; background: transparent; color: var(--muted); border: 1px solid var(--line); cursor: pointer; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 30px; border-top: 1px solid var(--line); padding-top: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>贴吧怼人素材库 <span class="sub">· 群聊专用参考（本地精选优先，贴吧实时兜底）</span></h1>
+  <div class="sub">被阴阳 / 被骂的时候翻一翻：学腔调，别照抄。数据只读，无写操作。</div>
+</header>
+<main>
+  <div class="searchrow">
+    <input id="q" type="search" placeholder="输入场景或关键词：阴阳 / 被骂 废物 / 强制成人 / 命令 / 装懂 / 伸手 / emo …" autocomplete="off">
+    <button id="go">检索</button>
+    <button id="liveBtn" class="ghost">只搜贴吧实时</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="meta" id="meta">加载中…</div>
+  <div id="list"></div>
+  <footer>
+    <div>网页版：<code>http://127.0.0.1:3100/tbgjx</code>　·　群聊工具：<code>mcp__tbgjx__tbgjx_search(query, limit?)</code>　·　私聊不注册该工具</div>
+    <div class="hint">本地语料 <span id="ver"></span>；实时兜底来自现有 webSearch（anysearch）搜索 site:tieba.baidu.com，只取标题+摘要，10 分钟缓存。</div>
+  </footer>
+</main>
+<script>
+(function () {
+  var qEl = document.getElementById('q');
+  var metaEl = document.getElementById('meta');
+  var listEl = document.getElementById('list');
+  var chipsEl = document.getElementById('chips');
+  var token = '';
+  try {
+    var u = new URL(location.href);
+    token = u.searchParams.get('token') || sessionStorage.getItem('tbgjxToken') || '';
+    if (u.searchParams.get('token')) { sessionStorage.setItem('tbgjxToken', token); u.searchParams.delete('token'); history.replaceState(null, '', u.toString()); }
+  } catch (e) {}
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+  function tagClass(lv) { return lv === 'light' ? 'light' : lv === 'mid' ? 'mid' : lv === 'heavy' ? 'heavy' : ''; }
+  function cardHtml(it, live) {
+    if (live) {
+      return '<div class="card live"><div class="top"><span class="tag">贴吧实时</span><span class="src">' + esc(it.url) + '</span></div><div class="reply">' + esc(it.title) + '</div><div class="note">' + esc(it.snippet) + '</div></div>';
+    }
+    return '<div class="card"><div class="top"><span class="tag">' + esc(it.scene) + '</span><span class="tag ' + tagClass(it.level) + '">' + esc(it.level) + '</span><span class="note">' + esc(it.note || '') + '</span></div><div class="reply">' + esc(it.reply) + '</div><div class="row"><button class="copy" data-copy="' + esc(it.reply) + '">复制</button></div></div>';
+  }
+  function render(data) {
+    listEl.innerHTML = '';
+    if (data && data.items && data.items.length) {
+      listEl.innerHTML = data.items.map(function (it) { return cardHtml(it, data.source === 'tieba-live'); }).join('');
+    } else {
+      listEl.innerHTML = '<div class="empty">没有找到匹配的条目。换个词，或点「只搜贴吧实时」。</div>';
+    }
+    metaEl.textContent = data && data.text ? ('来源：' + (data.source === 'local' ? '本地精选' : data.source === 'tieba-live' ? '贴吧实时（' + (data.via || 'webSearch') + '）' : data.source) + '　·　' + data.items.length + ' 条') : '';
+  }
+  function fetchSearch(query, liveOnly) {
+    metaEl.textContent = '检索中…';
+    var url = '/api/tbgjx/search?q=' + encodeURIComponent(query) + (liveOnly ? '&live=1' : '');
+    fetch(url, { headers: token ? { 'x-console-token': token } : {} })
+      .then(function (r) { if (r.status === 401) throw new Error('需要控制台令牌：请用 /tbgjx?token=… 打开'); return r.json(); })
+      .then(function (d) { if (!d.ok) throw new Error(d.error || '失败'); render(d); })
+      .catch(function (e) { metaEl.textContent = '出错：' + e.message; listEl.innerHTML = ''; });
+  }
+  function loadChips() {
+    fetch('/api/tbgjx/scenes', { headers: token ? { 'x-console-token': token } : {} })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) return;
+        document.getElementById('ver').textContent = d.version || '';
+        chipsEl.innerHTML = (d.scenes || []).map(function (s) { return '<button class="chip" data-q="' + esc(s.scene) + '">' + esc(s.scene) + ' ' + s.count + '</button>'; }).join('');
+        chipsEl.querySelectorAll('.chip').forEach(function (b) { b.addEventListener('click', function () { qEl.value = b.getAttribute('data-q'); fetchSearch(qEl.value, false); }); });
+      })
+      .catch(function () {});
+  }
+  document.getElementById('go').addEventListener('click', function () { fetchSearch(qEl.value.trim(), false); });
+  document.getElementById('liveBtn').addEventListener('click', function () { fetchSearch(qEl.value.trim(), true); });
+  qEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') fetchSearch(qEl.value.trim(), false); });
+  listEl.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.copy');
+    if (!b) return;
+    try { navigator.clipboard.writeText(b.getAttribute('data-copy')); b.textContent = '已复制'; setTimeout(function () { b.textContent = '复制'; }, 900); } catch (err) {}
+  });
+  loadChips();
+  fetchSearch('', false);
+})();
+</script>
+</body>
+</html>

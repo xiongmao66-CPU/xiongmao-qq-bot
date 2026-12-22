@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>鲲澜 · 控制面板</title>
+<link rel="icon" type="image/x-icon" href="/assets/icon.ico" />
+<link rel="icon" type="image/png" sizes="256x256" href="/assets/icon.png" />
+<link rel="apple-touch-icon" href="/assets/icon-180.png" />
+<style>
+  :root{
+    --bg:#0e1524; --panel:#ffffff; --ink:#1b2436; --muted:#6b7688;
+    --line:#e6eaf2; --ok:#22b573; --warn:#e6a23c; --bad:#e05561; --brand:#2f6fe4; --brand2:#1b4fbf;
+  }
+  *{box-sizing:border-box}
+  /* 2026-11-12：面板里禁掉文字选中，避免拖鼠标把字圈起来 */
+  html,body{height:100%;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+  input,textarea,.modal pre,[contenteditable]{-webkit-user-select:text;user-select:text}
+  body{
+    margin:0; font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    background:#f4f6fb; color:var(--ink); display:block;
+  }
+  .app{
+    width:100vw; height:100vh; display:grid;
+    grid-template-columns:clamp(300px, 34vw, 400px) 1fr; overflow:hidden;
+    border-radius:0; box-shadow:none; background:#f4f6fb;
+  }
+  /* 左：人物卡 */
+  .card{position:relative; background:#0b1220; overflow:hidden}
+  .card img{width:100%; height:100%; object-fit:cover; object-position:50% 18%; display:block}
+  .card .shade{position:absolute; inset:0; background:linear-gradient(180deg, rgba(4,8,16,0) 45%, rgba(4,8,16,.82) 78%, rgba(4,8,16,.95))}
+  .card .info{position:absolute; left:20px; right:20px; bottom:18px; color:#fff}
+  .card .name{font-size:26px; font-weight:800; letter-spacing:2px; text-shadow:0 2px 12px rgba(0,0,0,.6)}
+  .card .sub{margin-top:6px; font-size:13.5px; color:#cfe0ff; opacity:.92}
+  .card .online{position:absolute; left:20px; bottom:86px; display:flex; align-items:center; gap:8px; font-size:12px; color:#d7fee8;
+    background:rgba(12,40,28,.55); border:1px solid rgba(80,220,150,.35); padding:4px 10px; border-radius:999px}
+  .dot{width:8px; height:8px; border-radius:50%; background:#9aa4b2; display:inline-block}
+  .dot.ok{background:var(--ok); box-shadow:0 0 8px rgba(34,181,115,.8)}
+  .dot.bad{background:var(--bad)}
+  .dot.warn{background:var(--warn)}
+  /* 右：面板 */
+  .panel{padding:20px 26px; overflow:auto; width:100%; max-width:820px; margin:0 auto; display:flex; flex-direction:column}
+  .cols{display:grid; grid-template-columns:1.02fr .98fr; gap:16px; align-items:start; margin-top:4px}
+  @media (max-width:980px){ .cols{grid-template-columns:1fr} }
+  .head{display:flex; justify-content:space-between; align-items:flex-start; flex:0 0 auto}
+  .title{font-size:24px; font-weight:800}
+  .subtitle{font-size:13px; color:var(--muted); margin-top:4px}
+  .winbtns{display:flex; gap:8px; color:#8b95a7; font-size:16px; user-select:none}
+  .winbtns span{width:26px; height:26px; display:grid; place-items:center; border-radius:6px}
+  .winbtns span:hover{background:#e9edf5}
+  .rows{margin-top:14px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:4px 16px}
+  .row{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:9px 0; border-bottom:1px dashed #eef1f7; font-size:15px}
+  .row:last-child{border-bottom:0}
+  .row .k{display:flex; align-items:center; gap:10px; color:#33405a; white-space:nowrap}
+  .row .v{display:flex; flex-direction:column; align-items:flex-end; text-align:right; font-weight:700; color:#1f2a3d; line-height:1.35}
+  .v.ok{color:var(--ok)} .v.bad{color:var(--bad)} .v.warn{color:var(--warn)}
+  .v small{display:block; font-weight:400; color:var(--muted); margin:3px 0 0; white-space:nowrap; font-size:12.5px}
+  .actions{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px}
+  button{
+    border:1px solid var(--line); background:#fff; color:#243049; border-radius:10px; padding:10px 14px;
+    font-size:15px; font-weight:700; cursor:pointer; transition:.15s;
+  }
+  button:hover{border-color:#c9d6ee; box-shadow:0 4px 14px rgba(31,79,191,.08)}
+  button:active{transform:translateY(1px)}
+  button.primary{background:linear-gradient(180deg,#2f6fe4,#1b4fbf); border-color:#1b4fbf; color:#fff}
+  button.danger{color:#c2364a; border-color:#f0c7cd; background:#fff7f8}
+  button.small{padding:9px 12px; font-size:14px}
+  button:disabled{opacity:.5; cursor:not-allowed}
+  .grid4{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px}
+  .grid3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:10px}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px}
+  .section{margin-top:14px}
+  .section h3{font-size:13.5px; color:var(--muted); font-weight:700; margin:0 0 10px; letter-spacing:1px}
+  .steps{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 16px}
+  .step{display:flex; align-items:center; gap:10px; padding:6px 0}
+  .step .n{width:20px; height:20px; border-radius:50%; background:#eaf0fd; color:var(--brand); font-size:12px; font-weight:800; display:grid; place-items:center}
+  .step .t{flex:1; font-size:14.5px; color:#33405a}
+  .logs{background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden}
+  .logrow{display:flex; align-items:center; justify-content:space-between; padding:8px 14px; border-bottom:1px solid #f1f4f9; cursor:pointer; font-size:13.5px}
+  .logrow:last-child{border-bottom:0}
+  .logrow:hover{background:#f7faff}
+  .logrow .path{color:#4b5a74; font-family:Consolas,monospace; font-size:12.5px}
+  .logrow .what{color:var(--muted); font-size:12.5px}
+  .foot{margin-top:14px; display:flex; align-items:center; gap:10px; color:var(--muted); font-size:12.5px}
+  .foot .pulse{width:8px;height:8px;border-radius:50%;background:var(--ok); box-shadow:0 0 10px rgba(34,181,115,.7)}
+  .hint{margin-top:8px; font-size:12.5px; color:#8b95a7; line-height:1.7}
+  .toast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:#101a2e; color:#fff; padding:10px 18px;
+    border-radius:999px; font-size:13px; opacity:0; transition:.25s; pointer-events:none; max-width:80vw}
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(-6px)}
+  .modal{position:fixed; inset:0; background:rgba(6,10,18,.72); display:none; align-items:center; justify-content:center; padding:40px}
+  .modal.show{display:flex}
+  .modal .box{width:min(960px,92vw); max-height:80vh; background:#0f1728; color:#d8e2f5; border-radius:14px; overflow:hidden; display:flex; flex-direction:column}
+  .modal .bar{display:flex; justify-content:space-between; align-items:center; padding:12px 16px; background:#16213a; font-size:13px}
+  .modal pre{margin:0; padding:16px; overflow:auto; font-family:Consolas,monospace; font-size:13px; line-height:1.6; white-space:pre-wrap}
+  .modal .x{cursor:pointer; color:#9fb0cc}
+
+  /* ── 机器人数据（关系 / 识海 / 日记 / 图库 / 知识）── */
+  .dataBtns{display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-top:2px}
+  @media (max-width:980px){ .dataBtns{grid-template-columns:repeat(3,1fr)} }
+  .dataBtns button{padding:10px 4px; font-size:14px}
+  #dataModal .box{width:min(1000px,94vw); max-height:86vh; background:#fff; color:var(--ink);
+    border-radius:16px; border:1px solid var(--line); box-shadow:0 24px 64px rgba(8,16,32,.38)}
+  #dataModal .bar{background:#f7f9fe; border-bottom:1px solid var(--line); padding:10px 14px; gap:10px; flex-wrap:wrap}
+  #dataModal .tabs{display:flex; gap:6px; flex-wrap:wrap}
+  #dataModal .tabs button{padding:7px 12px; font-size:13.5px; border-radius:9px; font-weight:700}
+  #dataModal .tabs button.on{background:#eaf0fd; border-color:#c3d4f6; color:var(--brand2)}
+  #dataModal .tabs span{color:var(--muted); font-weight:400; margin-left:5px; font-size:12px}
+  #dataModal .bar .x{color:var(--muted)}
+  #dataModal .body{padding:16px 18px 22px; overflow:auto; font-size:14.5px; line-height:1.75}
+  .dchips{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px}
+  .dchip{background:#f4f7fd; border:1px solid var(--line); border-radius:10px; padding:6px 12px; font-size:13.5px; color:#33405a}
+  .dchip b{color:var(--brand2); font-size:15px; margin:0 2px}
+  .ditem{background:#fbfcff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:10px}
+  .ditem .h{display:flex; justify-content:space-between; gap:12px; align-items:baseline; margin-bottom:6px}
+  .ditem .t{font-weight:800; font-size:15px}
+  .ditem .m{color:var(--muted); font-size:12.5px; white-space:nowrap}
+  .ditem .c{color:#2b374d; font-size:14.5px; white-space:pre-wrap; word-break:break-word}
+  .dtag{display:inline-block; background:#eef3fd; color:#3a5a91; border-radius:6px; padding:1px 7px; font-size:12px; margin-right:5px}
+  .dbar{height:7px; border-radius:99px; background:#eaeff8; overflow:hidden; margin-top:5px}
+  .dbar i{display:block; height:100%; background:linear-gradient(90deg,#5b8def,#2f6fe4)}
+  .dgal{display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px}
+  .dgal figure{margin:0; background:#fbfcff; border:1px solid var(--line); border-radius:12px; overflow:hidden}
+  .dgal img{width:100%; height:160px; object-fit:cover; display:block; cursor:zoom-in; background:#eef2f8}
+  .dgal figcaption{padding:8px 10px; font-size:12.5px; color:#4b5a74; line-height:1.55}
+  .dday{margin-bottom:18px}
+  .ddayh{display:flex; justify-content:space-between; align-items:baseline; margin:0 0 8px; padding:7px 11px;
+    background:#eef3fd; border-radius:9px; color:#2f6fe4; font-weight:800; font-size:13.5px; position:sticky; top:0; z-index:2}
+  .ddayh .c{color:#7c8aa3; font-weight:400; font-size:12.5px}
+  #dataModal .sync{font-size:12px; color:#7c8aa3; margin-left:auto; margin-right:12px; white-space:nowrap; font-variant-numeric:tabular-nums}
+  .dempty{color:var(--muted); font-size:14px; padding:22px 4px; text-align:center}
+  .dfilter{display:flex; gap:8px; margin-bottom:12px; align-items:center}
+  .dfilter input{flex:1; border:1px solid var(--line); border-radius:10px; padding:9px 12px; font-size:14px; font-family:inherit; outline:none; color:var(--ink)}
+  .dfilter input:focus{border-color:#c3d4f6}
+  #lightbox{position:fixed; inset:0; background:rgba(6,10,18,.9); display:none; align-items:center; justify-content:center; padding:30px; z-index:60; cursor:zoom-out}
+  #lightbox.show{display:flex}
+  #lightbox img{max-width:100%; max-height:100%; border-radius:10px; box-shadow:0 20px 60px rgba(0,0,0,.6); object-fit:contain}
+
+  /* ── 免费 API（原仓库 our-free-model 的面板数据）── */
+  #freeModal .box{width:min(1000px,94vw); max-height:86vh; background:#fff; color:var(--ink);
+    border-radius:16px; border:1px solid var(--line); box-shadow:0 24px 64px rgba(8,16,32,.38);
+    display:flex; flex-direction:column; overflow:hidden}
+  #freeModal .bar{background:#f7f9fe; border-bottom:1px solid var(--line); padding:10px 14px; gap:10px;
+    display:flex; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--ink)}
+  #freeModal .bar .x{color:var(--muted); cursor:pointer; margin-left:auto}
+  #freeModal .bar .sync{font-size:12px; color:#7c8aa3; margin-left:auto; white-space:nowrap; font-variant-numeric:tabular-nums}
+  #freeModal .bar .sync + .x{margin-left:12px}
+  #freeModal .body{padding:16px 18px 22px; overflow:auto; font-size:14.5px}
+  .ftable{width:100%; border-collapse:collapse; font-size:13.5px}
+  .ftable th{text-align:left; color:var(--muted); font-weight:700; font-size:12.5px; padding:6px 8px;
+    border-bottom:1px solid var(--line); white-space:nowrap}
+  .ftable td{padding:7px 8px; border-bottom:1px solid #f1f4f9; vertical-align:top}
+  .ftable tr:hover td{background:#f7faff}
+  .fid{font-family:Consolas,monospace; font-size:11.5px; color:#8b95a7; margin-top:2px; word-break:break-all}
+  .fbadge{display:inline-block; border-radius:6px; padding:1px 7px; font-size:12px; background:#eef3fd; color:#3a5a91}
+  .fcode{font-family:Consolas,monospace; background:#f4f7fd; border:1px solid var(--line); border-radius:8px;
+    padding:8px 10px; font-size:12.5px; word-break:break-all; color:#1f2a3d; margin-top:6px}
+
+  /* ── 聚合渠道 ── */
+  #provModal .box{width:min(1040px,95vw); max-height:88vh; background:#fff; color:var(--ink);
+    border-radius:16px; border:1px solid var(--line); box-shadow:0 24px 64px rgba(8,16,32,.38);
+    display:flex; flex-direction:column; overflow:hidden}
+  #provModal .bar{background:#f7f9fe; border-bottom:1px solid var(--line); padding:10px 14px; gap:8px;
+    display:flex; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--ink)}
+  #provModal .bar .x{color:var(--muted); cursor:pointer; margin-left:auto}
+  #provModal .tabs{display:flex; gap:6px; flex-wrap:wrap}
+  #provModal .tabs button{padding:7px 12px; font-size:13.5px; border-radius:9px; font-weight:700}
+  #provModal .tabs button.on{background:#eaf0fd; border-color:#c3d4f6; color:var(--brand2)}
+  #provModal .tabs span{color:var(--muted); font-weight:400; margin-left:5px; font-size:12px}
+  #provModal .body{padding:14px 16px 20px; overflow:auto; font-size:14px}
+  .ptable{width:100%; border-collapse:collapse; font-size:13.5px}
+  .ptable th{text-align:left; color:var(--muted); font-weight:700; font-size:12.5px; padding:6px 8px;
+    border-bottom:1px solid var(--line); white-space:nowrap; position:sticky; top:0; background:#fff; z-index:1}
+  .ptable td{padding:8px; border-bottom:1px solid #f1f4f9; vertical-align:middle}
+  .ptable tr:hover td{background:#f7faff}
+  .pname{font-weight:700}
+  .purl{font-family:Consolas,monospace; font-size:11.5px; color:#8b95a7; word-break:break-all}
+  .pcat{display:inline-block; border-radius:6px; padding:1px 7px; font-size:11.5px; white-space:nowrap;
+    background:#eef3fd; color:#3a5a91}
+  .pcat.free{background:#e8f7ef; color:#1d7a4d}
+  .pcat.local{background:#f4f0ff; color:#5b46a8}
+  .pcat.oauth{background:#fff4e6; color:#8a5a12}
+  .pkey{font-size:12px; color:#22b573; font-weight:700; white-space:nowrap}
+  .btnapply{padding:5px 10px; font-size:12.5px; border-radius:8px; white-space:nowrap}
+  .pfilter{margin-bottom:10px}
+  .pfilter input{width:100%; border:1px solid var(--line); border-radius:10px; padding:9px 12px;
+    font-size:14px; font-family:inherit; outline:none; color:var(--ink)}
+  .pfilter input:focus{border-color:#c3d4f6}
+
+  /* ── 被墙标记 ── */
+  .pblocked{display:inline-block; border-radius:6px; padding:1px 7px; font-size:11.5px;
+    background:#fdeaea; color:#a33; margin-left:4px; white-space:nowrap}
+  .pnote{font-size:12px; color:#8a5a12; margin-top:3px; line-height:1.5}
+  .pnote code{background:#fff4e0; padding:1px 5px; border-radius:4px; font-size:11.5px}
+  .jobout{max-height:230px; overflow:auto; background:#0f1720; color:#cfe3ff; font-size:11.5px;
+    line-height:1.5; padding:9px 10px; border-radius:9px; white-space:pre-wrap; word-break:break-all; margin-top:8px}
+  /* 2026-12-14（G3/G4）：机器人实时状态卡 + kl 入口 */
+  .botstate{background:linear-gradient(180deg,#f7faff,#eef4ff); border:1px solid #cfe0fb; border-radius:14px; padding:12px 16px; margin-top:12px}
+  .botstate .bs-head{display:flex; align-items:center; gap:10px; font-size:16px; font-weight:800; color:#1f2a3d}
+  .botstate .bs-truth{margin-left:auto; font-size:12px; font-weight:600; color:#6b7688}
+  .botstate .bs-rows{display:grid; grid-template-columns:1fr 1fr; gap:2px 18px; margin-top:8px}
+  @media (max-width:980px){ .botstate .bs-rows{grid-template-columns:1fr} }
+  .botstate .bs-row{display:flex; justify-content:space-between; gap:10px; padding:5px 0; border-bottom:1px dashed #dbe6f7; font-size:13.5px}
+  .botstate .bs-row .k{color:#4a5a75}
+  .botstate .bs-row .v{font-weight:700; text-align:right; color:#1f2a3d}
+  .botstate .bs-row .v.ok{color:var(--ok)} .botstate .bs-row .v.warn{color:var(--warn)} .botstate .bs-row .v.bad{color:var(--bad)}
+  .botstate .bs-act{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
+  .botstate .bs-act button{flex:1}
+  .botstate button.klgo{background:linear-gradient(180deg,#2f6fe4,#1b4fbf); border-color:#1b4fbf; color:#fff}
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- 人物卡 -->
+  <aside class="card">
+    <img src="/assets/character.jpg" alt="character" />
+    <div class="shade"></div>
+    <div class="online" id="cardOnline"><span class="dot"></span><span>离线</span></div>
+    <div class="info">
+      <div class="name">哦鲸鲸</div>
+      <div class="sub">鲲澜 · 1000000001</div>
+    </div>
+  </aside>
+
+  <!-- 面板 -->
+  <main class="panel">
+    <div class="head">
+      <div>
+        <div class="title">控制面板</div>
+        <div class="subtitle">本机服务 · 只监听 127.0.0.1</div>
+      </div>
+      <div class="winbtns"><span title="刷新" onclick="refresh(true)">⟳</span></div>
+    </div>
+
+    <div class="botstate" id="botState">
+      <div class="bs-head"><span class="dot" id="bs-dot"></span><span id="bs-title">鲲澜现在的状态</span><span class="bs-truth" id="bs-truth">读取中…</span></div>
+      <div class="bs-rows">
+        <div class="bs-row"><span class="k">上线状态</span><span class="v" id="bs-online">—</span></div>
+        <div class="bs-row"><span class="k">角色</span><span class="v" id="bs-role">—</span></div>
+        <div class="bs-row"><span class="k">群聊模式</span><span class="v" id="bs-mode">—</span></div>
+        <div class="bs-row"><span class="k">DSH / kl 连接</span><span class="v" id="bs-dsh">—</span></div>
+        <div class="bs-row"><span class="k">OneBot 网关 / QQ 连接</span><span class="v" id="bs-snow">—</span></div>
+        <div class="bs-row"><span class="k">桥接进程</span><span class="v" id="bs-bridge">—</span></div>
+      </div>
+      <div class="bs-act">
+        <button class="small klgo" data-act="open:kl">打开 kl 实例（53687）</button>
+        <button class="small" data-act="open:console">打开桥接后台</button>
+      </div>
+    </div>
+
+    <div class="cols">
+    <div class="col">
+    <div class="actions">
+      <button class="primary" id="btnStartAll">启动全部</button>
+      <button class="danger" id="btnStop">停止</button>
+    </div>
+    <!-- 2026-11-26：三套可视化面板（Lysmor 移植）。旧的「进小屋 /room/」与「实时脑图 /brain」
+         不再放按钮，改成下面三个入口；两个旧页面本身仍可直接访问，留作回滚路径。 -->
+    <div class="section">
+      <h3>可视化面板</h3>
+      <div class="grid2">
+        <button class="small" data-act="open:brain">记忆星图</button>
+        <button class="small" data-act="open:room">鲲澜的家（3D）</button>
+      </div>
+    </div>
+    <div class="grid4">
+      <button class="small" data-act="open:snowluma">OneBot 网关控制台</button>
+      <button class="small" data-act="open:console">桥接后台</button>
+      <button class="small" data-act="health">一键体检</button>
+      <button class="small" id="btnParams">运行参数</button>
+      <button class="small" data-act="open:logs">打开日志目录</button>
+      <button class="small" data-act="cleanup">清理缓存</button>
+      <button class="small" data-act="mode:silent">群聊静默</button>
+      <button class="small" data-act="mode:active">群恢复正常</button>
+      <button class="small" data-act="pause">全部暂停</button>
+      <button class="small" data-act="resume">恢复</button>
+    </div>
+
+    <div class="section">
+      <h3>状态快照</h3>
+      <div class="rows" id="statsRows"><div class="row"><div class="k">读取中…</div><div class="v"></div></div></div>
+    </div>
+
+    </div>
+    <div class="col">
+    <div class="section">
+      <h3>她记得什么（点开就在面板里看，不用开文件）</h3>
+      <div class="dataBtns">
+        <button class="small" data-data="relations">关系</button>
+        <button class="small" data-data="memory">识海</button>
+        <button class="small" data-data="diary">日记</button>
+        <button class="small" data-data="gallery">图库</button>
+        <button class="small" data-data="knowledge">知识</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>日志位置（点一行看最近 150 行）</h3>
+      <div class="logs" id="logList"></div>
+    </div>
+
+    <div class="section">
+      <h3>运维与核对</h3>
+      <div class="grid4">
+        <button class="small" data-act="check:verify">交接核对</button>
+        <button class="small" data-act="check:verifyfull">全量核对</button>
+        <button class="small" data-act="check:mcp">MCP 检查</button>
+        <button class="small" data-act="check:selftest">DSH 自检</button>
+        <button class="small" data-act="check:audit">全量审计（约 4 分钟）</button>
+        <button class="small" data-act="open:logs">打开日志目录</button>
+      </div>
+      <pre id="jobOut" class="jobout">（还没有运行过核对）</pre>
+    </div>
+
+    <div class="foot"><span class="pulse"></span><span id="stamp">状态已刷新：—</span></div>
+    <div class="hint">注：停止只会结束「桥接 / 网关」，不会碰 QQ 客户端。启动后第一次通常要扫码，属正常。</div>
+    </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal">
+  <div class="box">
+    <div class="bar"><span id="modalTitle">日志</span><span class="x" onclick="closeModal()">关闭 ✕</span></div>
+    <pre id="modalBody"></pre>
+  </div>
+</div>
+
+<div class="modal" id="dataModal">
+  <div class="box">
+    <div class="bar">
+      <div class="tabs" id="dataTabs"></div>
+      <span class="sync" id="dataSync">实时同步中 · —</span>
+      <span class="x" onclick="closeData()">关闭 ✕</span>
+    </div>
+    <div class="body" id="dataBody"></div>
+  </div>
+</div>
+<div id="lightbox" onclick="closeLightbox()"><img id="lightboxImg" alt="" /></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let state = null;
+let busy = false;
+
+function toast(msg, ms = 2600) {
+  const el = $('toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), ms);
+}
+function setDot(id, cls) { const el = $(id); el.className = 'dot ' + (cls || ''); }
+function setV(id, text, cls, small) {
+  const el = $(id);
+  el.className = 'v ' + (cls || '');
+  el.innerHTML = text + (small ? ` <small>${small}</small>` : '');
+}
+
+function fmtTime(ts) {
+  const d = new Date(ts);
+  return d.toLocaleTimeString('zh-CN', { hour12: false });
+}
+
+function render(s) {
+  state = s;
+  // 2026-12-14 23:35（G5）：旧左列状态行已删除（与顶部「机器人现在状态」卡重复），只保留顶部卡片与左栏动作按钮。
+  // card
+  const online = s.bridge.port && s.bridge.accountOnline;
+  $('cardOnline').querySelector('.dot').className = 'dot ' + (online ? 'ok' : '');
+  // 机器人实时状态（2026-12-14 G3/G4）
+  renderBotState(s);
+  // 状态快照 + 运维任务（2026-11-18 面板整合）
+  renderStats(s.stats);
+  renderJob(s.job);
+  $('cardOnline').querySelector('span:last-child').textContent = online ? '在线' : '离线';
+  // stamp
+  $('stamp').textContent = '状态已刷新：' + fmtTime(s.now);
+  renderLogs(s.logs);
+}
+
+function renderBotState(s) {
+  const b = s.bridge || {}, kl = s.kl || {}, sl = s.snowluma || {};
+  const online = !!(b.port && b.accountOnline);
+  const role = b.role || '—';
+  const mode = b.mode;
+  const connected = !!(b.port && b.dshReady);
+  const snowOk = !!(b.qqConnected || b.good === true) && !!(sl.http || sl.ws || sl.proc);
+  setV('bs-online', online ? '在线' : '离线', online ? 'ok' : 'bad');
+  setV('bs-role', role, b.port ? '' : 'bad');
+  setV('bs-mode', mode === 'silent' ? '静默 · 群里不说话' : mode === 'active' ? '正常 · 群里会说话' : '—', mode === 'silent' ? 'warn' : (mode ? 'ok' : ''));
+  setV('bs-dsh', connected ? `已连接 · kl ${kl.port_num || '—'}` : (kl.running ? 'kl 在跑，DSH 未连接' : '未连接'), connected ? 'ok' : 'bad');
+  setV('bs-snow', snowOk ? '已连接 · 账号在线' : (sl.proc || sl.http || sl.ws ? '部分连接' : '未连接'), snowOk ? 'ok' : 'warn');
+  setV('bs-bridge', b.port ? `在跑 · 端口 3100${b.paused ? ' · 已暂停' : ''}` : '未运行', b.port ? 'ok' : 'bad');
+  const dot = $('bs-dot');
+  if (dot) dot.className = 'dot ' + (online ? 'ok' : (b.port ? 'warn' : 'bad'));
+  const truth = $('bs-truth');
+  if (truth) truth.textContent = (b.port ? (b.paused ? '已暂停' : '桥接已上报') : '桥接未上报') + (kl.hasWebAuth ? '' : ' · kl 入口未就绪');
+}
+
+function renderStats(st) {
+  const el = $('statsRows');
+  if (!el) return;
+  if (!st) { el.innerHTML = '<div class="row"><div class="k">状态快照</div><div class="v">读取中…</div></div>'; return; }
+  const s = st.sessions || {};
+  const disk = st.disk || {};
+  const rows = [
+    ['会话总数', `${s.total ?? '—'} 个（未归组 ${s.ungrouped ?? '—'}）`],
+    ['机器人的会话', `${s.bot ?? '—'} 个`],
+    ['工作区', `${st.workspaces ?? '—'} 个`],
+    ['MCP 工具', st.mcpTools ? `${st.mcpTools} 个` : '未检查（点 MCP 检查）'],
+    ['磁盘可用', `C ${disk.c ?? '—'} GB / D ${disk.d ?? '—'} GB`],
+    ['桥接日志报错行', String(st.logErrors24h ?? '—')],
+    ['最近备份', st.backupDay || '—'],
+  ];
+  el.innerHTML = rows.map(([k, v]) => `<div class="row"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+}
+
+function renderJob(job) {
+  const el = $('jobOut');
+  if (!el) return;
+  if (!job) { el.textContent = '（还没有运行过核对）'; return; }
+  const st = job.status === 'running' ? '运行中…' : (job.status === 'ok' ? '通过' : '失败');
+  const head = `${job.name} · ${st}${job.code != null ? '（退出码 ' + job.code + '）' : ''}\n\n`;
+  el.textContent = head + (job.output || '');
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderLogs(logs) {
+  const box = $('logList');
+  if (box.dataset.done === String(logs.length) && box.children.length === logs.length) {
+    // 更新存在状态
+    logs.forEach((l, i) => { const row = box.children[i]; if (row) row.dataset.exists = l.exists ? '1' : '0'; });
+    return;
+  }
+  box.innerHTML = '';
+  logs.forEach((l) => {
+    const row = document.createElement('div');
+    row.className = 'logrow';
+    row.innerHTML = `<div><div class="path">${l.file}</div><div class="what">${l.label}${l.exists ? '' : '（文件还没生成）'}</div></div><div>›</div>`;
+    row.onclick = () => openLog(l.id);
+    box.appendChild(row);
+  });
+  box.dataset.done = String(logs.length);
+}
+
+let lastRefreshFail = 0;
+async function refresh(showToast) {
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    render(await r.json());
+    if (showToast) toast('已刷新');
+  } catch (e) {
+    // 面板服务重启/挂掉时会连续 fetch 失败：12 秒内只提示一次，避免刷屏
+    const now = Date.now();
+    if (now - lastRefreshFail > 12000) {
+      lastRefreshFail = now;
+      toast(e && String(e.message).includes('fetch') ? '面板服务未响应（正在自动重试）' : '刷新失败：' + (e && e.message));
+    }
+  }
+}
+
+async function act(action) {
+  if (busy) return;
+  busy = true;
+  try {
+    const r = await fetch('/api/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }) });
+    const j = await r.json();
+    if (action === 'health') { openText('一键体检', j.detail || '(空)'); }
+    else toast((j.ok === false ? '失败：' : '') + (j.detail || action));
+  } catch (e) { toast('操作失败：' + e.message); }
+  finally { busy = false; setTimeout(() => refresh(false), 800); }
+}
+
+async function openLog(id) {
+  openText('日志', '读取中…');
+  try {
+    const r = await fetch('/api/logs?id=' + encodeURIComponent(id) + '&lines=150', { cache: 'no-store' });
+    const j = await r.json();
+    openText(j.file || '日志', j.text || '(空)');
+  } catch (e) { openText('日志', '读取失败：' + e.message); }
+}
+
+function openText(title, text) { $('modalTitle').textContent = title; $('modalBody').textContent = text; $('modal').classList.add('show'); }
+// ── 2026-11-16（借鉴肥鱼）：运行参数页 —— 默认/推荐/允许范围，先预览再显式保存 ──
+let paramsData = null;
+async function openParams() {
+  $('modalTitle').textContent = '运行参数';
+  const body = $('modalBody');
+  body.textContent = '加载中…';
+  $('modal').classList.add('show');
+  try {
+    const r = await (await fetch('/api/params', { cache: 'no-store' })).json();
+    if (r && r.ok === false) throw new Error(r.error || '读不到参数');
+    paramsData = r;
+    renderParams();
+  } catch (e) {
+    body.textContent = '读不到参数：' + e.message;
+  }
+}
+function renderParams() {
+  const body = $('modalBody');
+  if (!paramsData) return;
+  body.innerHTML = '';
+  const tip = document.createElement('div');
+  tip.className = 'hint';
+  tip.textContent = '带「推荐」标记的是建议值。改完点底部保存才会写入 config.json；桥接侧参数即时生效，预设类需重启桥接。';
+  body.appendChild(tip);
+  for (const g of paramsData.groups) {
+    const h = document.createElement('div');
+    h.className = 'groupTitle';
+    h.textContent = g.title + (g.desc ? ' — ' + g.desc : '');
+    body.appendChild(h);
+    for (const it of g.items) {
+      const row = document.createElement('label');
+      row.className = 'paramRow';
+      const name = document.createElement('span');
+      name.className = 'paramName';
+      name.textContent = it.label;
+      const input = document.createElement('input');
+      input.className = 'paramInput';
+      input.dataset.key = it.key;
+      input.dataset.kind = it.kind;
+      if (it.kind === 'boolean') { input.type = 'checkbox'; input.checked = it.value === true; }
+      else { input.type = it.kind === 'text' ? 'text' : 'number'; input.value = it.value; }
+      if (it.kind !== 'text') { if (it.min !== null) input.min = it.min; if (it.max !== null) input.max = it.max; }
+      const meta = document.createElement('span');
+      meta.className = 'paramMeta';
+      const range = it.min !== null && it.max !== null ? `范围 ${it.min}~${it.max}` : '';
+      meta.textContent = `默认 ${it.def}${it.unit} · 推荐 ${it.rec}${it.unit}${range ? ' · ' + range : ''}${it.isDefault ? ' · 当前是默认' : ''}`;
+      row.append(name, input, meta);
+      if (it.desc) { const d = document.createElement('span'); d.className = 'paramDesc'; d.textContent = it.desc; row.appendChild(d); }
+      body.appendChild(row);
+    }
+  }
+  const bar = document.createElement('div');
+  bar.className = 'row';
+  const preview = document.createElement('button');
+  preview.className = 'small';
+  preview.textContent = '预览改动';
+  preview.onclick = () => previewParams();
+  const save = document.createElement('button');
+  save.className = 'small primary';
+  save.textContent = '保存';
+  save.onclick = () => saveParams();
+  const rec = document.createElement('button');
+  rec.className = 'small';
+  rec.textContent = '全部用推荐值';
+  rec.onclick = () => {
+    for (const g of paramsData.groups) for (const it of g.items) {
+      const el = $('modalBody').querySelector(`[data-key="${it.key}"]`);
+      if (!el) continue;
+      if (it.kind === 'boolean') el.checked = it.rec === true;
+      else el.value = it.rec;
+    }
+  };
+  bar.append(preview, rec, save);
+  body.appendChild(bar);
+}
+function collectParamPatch() {
+  const patch = {};
+  for (const el of $('modalBody').querySelectorAll('[data-key]')) {
+    const key = el.dataset.key;
+    if (el.dataset.kind === 'boolean') patch[key] = el.checked;
+    else if (el.dataset.kind === 'text') patch[key] = el.value;
+    else patch[key] = Number(el.value);
+  }
+  return patch;
+}
+function diffParams(patch) {
+  const out = [];
+  for (const g of paramsData.groups) for (const it of g.items) {
+    if (!(it.key in patch)) continue;
+    const before = it.value;
+    const after = patch[it.key];
+    if (JSON.stringify(before) !== JSON.stringify(after)) out.push({ label: it.label, before, after, unit: it.unit });
+  }
+  return out;
+}
+function previewParams() {
+  const d = diffParams(collectParamPatch());
+  openText('预览改动（还没保存）', d.length
+    ? d.map((x) => `· ${x.label}：${x.before}${x.unit} → ${x.after}${x.unit}`).join('\n')
+    : '没有改动。');
+}
+async function saveParams() {
+  const patch = collectParamPatch();
+  const d = diffParams(patch);
+  if (!d.length) { openText('保存', '没有改动。'); return; }
+  if (!confirm('确认保存这 ' + d.length + ' 项改动？\n\n' + d.map((x) => '· ' + x.label + '：' + x.before + ' → ' + x.after).join('\n'))) return;
+  try {
+    const resp = await fetch('/api/params', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirm: true, patch }) });
+    const r = await resp.json();
+    if (!resp.ok || r.ok === false) throw new Error((r.errors || [r.error]).filter(Boolean).join('；'));
+    openText('已保存', (r.note || 'ok') + '\n\n' + (r.changed || []).map((c) => '· ' + c.key + '：' + c.before + ' → ' + c.after).join('\n'));
+  } catch (e) {
+    openText('保存失败', String(e.message || e));
+  }
+}
+
+function closeModal() { $('modal').classList.remove('show'); }
+$('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+
+// ── 数据查看：关系 / 识海 / 日记 / 图库 / 知识（全部只读，走 /api/data）──
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DATA_TABS = [['relations', '关系'], ['memory', '识海'], ['diary', '日记'], ['gallery', '图库'], ['knowledge', '知识']];
+const dataCache = {};
+const dataFp = {};
+let dataTab = 'relations';
+let dataPoll = null;
+let dataQuery = '';
+const tabName = (id) => (DATA_TABS.find((t) => t[0] === id) || [id, id])[1];
+
+const fmtBytes = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b > 1024 ? Math.round(b / 1024) + ' KB' : b + ' B');
+const chips = (list) => `<div class="dchips">${list.map(([k, v]) => `<div class="dchip">${esc(k)}<b>${esc(v)}</b></div>`).join('')}</div>`;
+const tags = (list) => (list || []).map((t) => `<span class="dtag">${esc(t)}</span>`).join('');
+const countOf = (d) => d ? (d.total ?? (d.stats ? d.stats.total : (d.people ? d.people.length : 0))) : '';
+
+function renderDataTabs() {
+  const box = $('dataTabs');
+  box.innerHTML = DATA_TABS.map(([id, name]) => {
+    const n = countOf(dataCache[id]);
+    return `<button class="${id === dataTab ? 'on' : ''}" data-tab="${id}">${name}${n === '' ? '' : `<span>${esc(n)}</span>`}</button>`;
+  }).join('');
+  box.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => openData(b.dataset.tab)));
+}
+
+const DRAWERS = { relations: renderRelations, memory: renderMemory, diary: renderDiary, gallery: renderGallery, knowledge: renderKnowledge };
+
+/** 取一类数据（带缓存），force=true 强制重读。 */
+async function loadData(id, force) {
+  if (!force && dataCache[id]) return dataCache[id];
+  const r = await fetch('/api/data?id=' + id, { cache: 'no-store' });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || '读取失败');
+  dataCache[id] = j;
+  return j;
+}
+
+function markSynced(note) {
+  const el = $('dataSync');
+  if (!el) return;
+  const t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  el.textContent = '实时同步 · ' + t + (note ? ' · ' + note : '');
+}
+
+/** 只重画正文，不动页签；keepScroll 让实时刷新时不跳位置。 */
+async function drawTab(id, opts) {
+  const keepScroll = !!(opts && opts.keepScroll);
+  const body = $('dataBody');
+  const top = keepScroll ? body.scrollTop : 0;
+  const focused = document.activeElement && document.activeElement.id ? document.activeElement.id : '';
+  if (!dataCache[id]) body.innerHTML = '<div class="dempty">读取中…</div>';
+  try {
+    const d = await loadData(id);
+    body.innerHTML = '';
+    DRAWERS[id](d, body);
+    if (keepScroll) body.scrollTop = top;
+    // 实时刷新会把输入框重建，焦点得还给用户，否则打字打一半就跳走了
+    if (focused) {
+      const el = $(focused);
+      if (el && el.focus) el.focus();
+    }
+    markSynced();
+  } catch (e) {
+    body.innerHTML = `<div class="dempty">读取失败：${esc(e.message)}</div>`;
+  }
+}
+
+/** 轮询指纹：只重读变了的那个文件；没变就什么都不做。 */
+async function pollDataVersion() {
+  try {
+    const r = await fetch('/api/data/version', { cache: 'no-store' });
+    const j = await r.json();
+    if (!j.ok) return;
+    const v = j.v || {};
+    const changed = DATA_TABS.map((t) => t[0]).filter((id) => v[id] !== dataFp[id]);
+    Object.assign(dataFp, v);
+    if (!changed.length) return;
+    for (const id of changed) delete dataCache[id];
+    // 非当前页签：顺手重读一次，页签上的条数才是新的
+    for (const id of changed) if (id !== dataTab) { try { await loadData(id); } catch {} }
+    const note = '已更新 ' + changed.map(tabName).join('、');
+    if (changed.includes(dataTab)) await drawTab(dataTab, { keepScroll: true });
+    renderDataTabs(); // 放在最后：否则当前页签的条数会被刷成空
+    markSynced(note);
+  } catch {}
+}
+
+async function openData(id) {
+  if (!DATA_TABS.some((t) => t[0] === id)) id = 'relations';
+  const switching = id !== dataTab || !$('dataModal').classList.contains('show');
+  dataTab = id;
+  $('dataModal').classList.add('show');
+  if (switching) { dataQuery = ''; $('dataBody').scrollTop = 0; }
+  renderDataTabs();
+  await drawTab(id);
+  if (switching) {
+    // 把另外几类也拉一遍，页签上的条数才是全的（都是小文件，一次就够）
+    void Promise.all(DATA_TABS.map(([k]) => loadData(k).catch(() => null))).then(renderDataTabs);
+  }
+  if (!dataPoll) {
+    try {
+      const r = await fetch('/api/data/version', { cache: 'no-store' });
+      const j = await r.json();
+      if (j.ok) Object.assign(dataFp, j.v || {}); // 先对齐基线，避免刚打开就误报「已更新」
+    } catch {}
+    // 2026-11-13：1.5s → 5s（数据文件不会 2 秒变一次，只有弹窗打开时才轮询）
+dataPoll = setInterval(() => { if (!document.hidden) pollDataVersion(); }, 5000);
+  }
+}
+function closeData() {
+  $('dataModal').classList.remove('show');
+  if (dataPoll) { clearInterval(dataPoll); dataPoll = null; }
+}
+
+function renderRelations(d, body) {
+  if (!d.people || !d.people.length) { body.innerHTML = '<div class="dempty">还没有关系记录</div>'; return; }
+  const bars = [['亲密度', 'closeness'], ['关注度', 'possessiveness'], ['信任', 'trust']];
+  body.innerHTML = (d.updatedAt ? chips([['最后更新', d.updatedAt]]) : '')
+    + d.people.map((p) => `<div class="ditem">
+        <div class="h"><div class="t">${esc(p.name)}</div><div class="m">档位：${esc(p.stage)}</div></div>
+        ${bars.map(([label, key]) => {
+          const v = Math.max(0, Math.min(100, Number(p[key]) || 0));
+          return `<div style="margin-top:7px">
+            <div style="display:flex;justify-content:space-between;font-size:13px;color:#4b5a74"><span>${label}</span><span>${Number(p[key]) || 0}</span></div>
+            <div class="dbar"><i style="width:${v}%"></i></div>
+          </div>`;
+        }).join('')}
+        ${p.note ? `<div class="m" style="margin-top:9px;white-space:normal">备注：${esc(p.note)}</div>` : ''}
+        ${p.lastSeen ? `<div class="m" style="margin-top:3px">最后互动：${esc(p.lastSeen)}</div>` : ''}
+      </div>`).join('');
+}
+
+function renderMemory(d, body) {
+  const s = d.stats || {};
+  // 2026-11-12：把遗忘曲线（牢固度/冻结）和约定到期也显示出来
+  body.innerHTML = chips([['节点', s.total || 0], ['关系边', s.edges || 0], ['core', s.core || 0], ['important', s.important || 0], ['normal', s.normal || 0], ['候选', s.candidate || 0], ['已取代', s.superseded || 0], ['已判错', s.invalidated || 0], ['约定', s.pending || 0], ['已到期', s.due || 0], ['已淡忘', s.frozen || 0]])
+    + ((d.due || []).length ? `<div style="margin:12px 0 4px;padding:10px 12px;border-radius:10px;background:#fff6e6;border:1px solid #f0d9ad">
+        <div style="font-weight:600;color:#8a5a12;margin-bottom:6px">⏰ 到期的约定 ${d.due.length} 条（她会在私聊里主动提）</div>
+        ${d.due.map((x) => `<div style="font-size:13px;color:#6b4b12;margin:3px 0">· ${esc(x.text)}<span style="margin-left:8px;color:#a3762a">${esc(x.dueAt)}${x.overdueDays > 0 ? ` · 逾期 ${x.overdueDays} 天` : ' · 今天'}</span></div>`).join('')}
+      </div>` : '')
+    + `<div class="dfilter"><input id="memSearch" placeholder="搜内容 / 标签 / 来源…" /></div><div id="memList"></div>`;
+  const list = $('memList');
+  const LV = { core: '核心', important: '重要', normal: '普通' };
+  const ST = { candidate: '候选·未确认', superseded: '已被取代', invalidated: '已判错' };
+  // 牢固度配色：越淡越灰，冻结的标红
+  const strengthHtml = (n) => {
+    if (n.retrievability === null || n.retrievability === undefined) return '';
+    const pct = Math.round(n.retrievability * 100);
+    const color = n.frozen ? '#a33' : pct >= 80 ? '#2f7d4f' : pct >= 50 ? '#8a6d1f' : '#a33';
+    return `<span class="dtag" style="background:#eef4ef;color:${color}" title="遗忘曲线：越小越淡，跌破 50% 不再主动想起">牢固 ${pct}%</span>${n.frozen ? '<span class="dtag" style="background:#fdeaea;color:#a33">已淡忘</span>' : ''}`;
+  };
+  list.innerHTML = (d.nodes || []).map((n) => {
+    const dead = n.status && n.status !== 'active';
+    const stTag = ST[n.status] ? `<span class="dtag" style="background:#fdeaea;color:#a33">${ST[n.status]}</span>` : '';
+    const kindTag = n.kind && n.kind !== 'note' ? `<span class="dtag" style="background:#eef1fb;color:#3a4d8f">${esc(n.kindLabel)}</span>` : '';
+    const dueTag = n.dueLabel ? `<span class="dtag" style="background:#fff2df;color:#8a5a12">${esc(n.dueLabel)}</span>` : '';
+    return `<div class="ditem" data-s="${esc((n.text + ' ' + (n.tags || []).join(' ') + ' ' + n.source).toLowerCase())}"${dead ? ' style="opacity:.62"' : ''}>
+      <div class="h"><div class="t" style="font-size:14.5px">${esc(n.text)}</div><div class="m">${LV[n.level] || esc(n.level)} · 权重 ${esc(n.weight)}</div></div>
+      <div class="c" style="font-size:13px;color:#5d6a80">${stTag}${kindTag}${dueTag}${strengthHtml(n)}${tags(n.tags)}${n.source ? `<span class="dtag">${esc(n.source)}</span>` : ''}命中 ${esc(n.hits)} · 相连 ${esc(n.degree)}${n.updated ? ' · ' + esc(n.updated) : ''}</div>
+    </div>`;
+  }).join('') || '<div class="dempty">识海是空的</div>';
+  const input = $('memSearch');
+  const apply = (q) => {
+    dataQuery = q;
+    list.querySelectorAll('[data-s]').forEach((el) => { el.style.display = !q || el.dataset.s.includes(q) ? '' : 'none'; });
+  };
+  input.value = dataQuery;   // 实时刷新后保留搜索词
+  apply(dataQuery);
+  input.addEventListener('input', (e) => apply(e.target.value.trim().toLowerCase()));
+}
+
+function renderDiary(d, body) {
+  if (!d.items || !d.items.length) { body.innerHTML = '<div class="dempty">还没有日记</div>'; return; }
+  const WD = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const groups = [];
+  for (const it of d.items) {
+    const day = String(it.time || '').slice(0, 10) || '未知日期';
+    let g = groups[groups.length - 1];
+    if (!g || g.day !== day) { g = { day, items: [] }; groups.push(g); }
+    g.items.push(it);
+  }
+  const dayTitle = (day) => {
+    const t = Date.parse(day.replace(/-/g, '/'));
+    return day + (Number.isFinite(t) ? ' ' + WD[new Date(t).getDay()] : '');
+  };
+  body.innerHTML = chips([['共', d.total || 0], ['天数', groups.length], ['最新', String(d.items[0].time || '').slice(0, 10)]])
+    + groups.map((g) => `<div class="dday">
+        <div class="ddayh"><span class="d">${esc(dayTitle(g.day))}</span><span class="c">${g.items.length} 条</span></div>
+        ${g.items.map((it) => `<div class="ditem">
+            <div class="h"><div class="t">${esc(it.title || '（无标题）')}</div><div class="m">${esc(String(it.time || '').slice(11))}${it.mood ? ' · ' + esc(it.mood) : ''}</div></div>
+            <div class="c">${esc(it.text)}</div>
+            ${it.tags && it.tags.length ? `<div style="margin-top:8px">${tags(it.tags)}</div>` : ''}
+          </div>`).join('')}
+      </div>`).join('');
+}
+
+function renderGallery(d, body) {
+  if (!d.items || !d.items.length) { body.innerHTML = '<div class="dempty">图库还是空的</div>'; return; }
+  body.innerHTML = chips([['共', d.total || 0]]) + `<div class="dgal">${d.items.map((it) => `
+      <figure>
+        ${it.exists
+          ? `<img data-img="${esc(it.url)}" alt="${esc(it.file)}" loading="lazy" />`
+          : `<div style="height:160px;display:grid;place-items:center;color:#9aa4b2;font-size:13px">图片文件不在</div>`}
+        <figcaption><b>${esc(it.file)}</b><br />${esc(it.reason)}<br /><span style="color:#98a2b3">${esc(it.time)}${it.bytes ? ' · ' + fmtBytes(it.bytes) : ''}</span></figcaption>
+      </figure>`).join('')}</div>`;
+  body.querySelectorAll('[data-img]').forEach((img) => {
+    img.src = img.dataset.img;
+    img.onclick = () => openLightbox(img.dataset.img);
+  });
+}
+
+function renderKnowledge(d, body) {
+  if (!d.items || !d.items.length) {
+    body.innerHTML = '<div class="dempty">知识库还是空的（0 条）<br /><span style="font-size:13px">她学到普遍知识时会往里存，和识海分开。</span></div>';
+    return;
+  }
+  body.innerHTML = chips([['共', d.total || 0]]) + d.items.map((it) => `<div class="ditem">
+      <div class="h"><div class="t">${esc(it.title || '（无标题）')}</div><div class="m">${esc(it.created)}</div></div>
+      <div class="c">${esc(it.text)}</div>
+      <div class="c" style="font-size:13px;color:#5d6a80;margin-top:6px">${tags(it.tags)}来源：${esc(it.source)}${it.url ? ' · ' + esc(it.url) : ''}</div>
+    </div>`).join('');
+}
+
+function openLightbox(url) { $('lightboxImg').src = url; $('lightbox').classList.add('show'); }
+function closeLightbox() { $('lightbox').classList.remove('show'); $('lightboxImg').src = ''; }
+
+document.querySelectorAll('[data-data]').forEach((b) => b.addEventListener('click', () => openData(b.dataset.data)));
+$('dataModal').addEventListener('click', (e) => { if (e.target.id === 'dataModal') closeData(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('lightbox').classList.contains('show')) return closeLightbox();
+  if ($('dataModal').classList.contains('show')) return closeData();
+  closeModal();
+});
+
+document.querySelectorAll('[data-act]').forEach((b) => {
+  b.addEventListener('click', () => act(b.dataset.act));
+});
+$('btnStartAll')?.addEventListener('click', async () => {
+  if (busy) return;
+  busy = true;
+  const btn = $('btnStartAll');
+  btn.disabled = true;
+  btn.textContent = '启动中…';
+  try {
+    const r = await fetch('/api/action', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'start:all' })
+    });
+    const j = await r.json();
+    toast((j.ok === false ? '⚠️ ' : '✅ ') + (j.detail || ''), 12000);
+  } catch (e) {
+    toast('启动失败：' + e.message, 8000);
+  } finally {
+    busy = false;
+    btn.disabled = false;
+    btn.textContent = '启动全部';
+    refresh(false);
+  }
+});
+$('btnStop')?.addEventListener('click', () => {
+  if (confirm('停止桥接和网关？（QQ 客户端不会被动）')) act('stop:all');
+});
+
+refresh(false);
+
+// 面板生命周期：心跳让服务知道窗口还开着；关窗时发信标，服务会把桥接/网关一起停掉
+function ping() { fetch('/api/ping', { method: 'POST', keepalive: true }).catch(() => {}); }
+ping();
+setInterval(ping, 12000);   // 2026-11-13：5s → 12s
+window.addEventListener('pagehide', () => { navigator.sendBeacon('/api/bye'); });
+window.addEventListener('beforeunload', () => { navigator.sendBeacon('/api/bye'); });
+
+// 页面不可见时停止轮询（省 CPU/内存），重新可见立刻刷一次
+// 2026-11-13：3s → 5s。状态变化没人靠 2 秒感知，但 PowerShell 子进程少一半。
+let tick = setInterval(() => { if (!document.hidden) refresh(false); }, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(false); });
+
+// 运行参数按钮绑定（2026-11-16）
+$('btnParams')?.addEventListener('click', () => openParams());
+</script>
+</body>
+</html>
