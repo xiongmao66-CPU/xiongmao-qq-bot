@@ -6,8 +6,8 @@
 
 | 组件 | 版本 / 位置 | 许可 | 版权与来源 | 备注 |
 |---|---|---|---|---|
-| Three.js | public/room/vendor/three.module.js、public/viz/house/vendor/three.min.js（r128 压缩版） | MIT | Copyright © 2010-2021 Three.js Authors | 文件头部保留原始许可声明；完整正文另见 public/room/vendor/LICENSE-three.txt |
-| Three.js examples：GLTFLoader、BufferGeometryUtils、RoundedBoxGeometry、EffectComposer/Pass 等 | public/room/vendor/、public/viz/house/vendor/、.../vendor/post/ | MIT | Three.js Authors | 上游 examples 目录中的同源示例代码，随 Three.js 以 MIT 分发；上游常见的最简许可声明为「Copyright © 2010-2021 Three.js Authors，SPDX-License-Identifier: MIT」 |
+| Three.js | public/room/vendor/three.module.js、archive/archive/public/viz/house/vendor/（已归档）three.min.js（已归档）（r128 压缩版） | MIT | Copyright © 2010-2021 Three.js Authors | 文件头部保留原始许可声明；完整正文另见 public/room/vendor/LICENSE-three.txt |
+| Three.js examples：GLTFLoader、BufferGeometryUtils、RoundedBoxGeometry、EffectComposer/Pass 等 | public/room/vendor/、archive/public/viz/house/vendor/（已归档）、.../vendor/post/ | MIT | Three.js Authors | 上游 examples 目录中的同源示例代码，随 Three.js 以 MIT 分发；上游常见的最简许可声明为「Copyright © 2010-2021 Three.js Authors，SPDX-License-Identifier: MIT」 |
 | dsh-junimo（DeepSeek Harness 的星露谷 MCP 组合包） | plugins/dsh-junimo/（package.json 0.2.0） | MIT | Copyright (c) 2026 mlkgrnt | LICENSE 文件保留在包目录内；来源 https://github.com/mlkgrnt/dsh-junimo ；内含的 bin/junimo-mcp.exe 来自 https://github.com/mlkgrnt/Junimo-MCP （由该插件 README 声明，本仓库不再分发其源码） |
 | QQ 微信号相关插件：qq-agent-presets、qq-mode-console | plugins/qq-agent-presets/、plugins/qq-mode-console/（0.2.1-r1） | MIT | qq-bridge / QSH contributors | 包的 package.json 声明 license: MIT；本仓库沿用原项目 MIT 许可 |
 | 3D 角色展示模型（da-feiyu.opt.glb） | public/room/assets/models/ | 由项目作者提供 | 原项目作者 | 见同目录 README.md；如对外再分发，请先确认素材来源与授权 |

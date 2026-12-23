@@ -131,10 +131,6 @@ async function ensureAwake() {
 // 页面：/room/ 静态；状态：data/home/state.json 落盘（刷新不重置）。
 const ROOM_DIR = path.join(BRIDGE, 'public', 'room');
 const ROOM_STATE_FILE = path.join(BRIDGE, 'data', 'home', 'state.json');
-const VIZ_DIR = path.join(BRIDGE, 'public', 'viz');
-// 户型图纸的单一真源：data/home/house-plan.json（浏览器静态根是 public/viz，取不到 data/home，
-// 所以 /viz/house/plan.json 单独走一条优先路由；文件不在时才退回 public/viz/house/plan.json）。
-const HOUSE_PLAN_FILE = path.join(BRIDGE, 'data', 'home', 'house-plan.json');
 const ROOM_MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -147,32 +143,6 @@ let homeStateMod = null;
 async function homeMod() {
   if (!homeStateMod) homeStateMod = await import(pathToFileURL(path.join(BRIDGE, 'src', 'home-state.js')).href);
   return homeStateMod;
-}
-
-// 可视化面板只读数据层（3D 大平层 / 全量画像）：挪进 src/viz-api.mjs，同样懒加载。
-// 加载失败不影响面板其他功能：路由那边会退化成 {ok:false}，60 秒后再试。
-// 2026-11-26：目录/入口统一叫 brain（public/viz/brain/），数据接口保留 portrait 原名，
-// 再加一条 /api/viz/brain 别名指到同一个实现 —— 两个名字都能通，不重复实现。
-const VIZ_ROUTES = new Map([
-  ['/api/viz/house', 'house'],
-  ['/api/viz/portrait', 'portrait'],
-  ['/api/viz/brain', 'portrait']
-]);
-let vizApiMod = null;
-let vizApiFailedAt = 0;
-async function vizMod() {
-  if (vizApiMod) return vizApiMod;
-  if (vizApiFailedAt && Date.now() - vizApiFailedAt < 60000) return null;
-  try {
-    const m = await import(pathToFileURL(path.join(BRIDGE, 'src', 'viz-api.mjs')).href);
-    vizApiMod = m.createVizApi({ bridgeRoot: BRIDGE });
-    vizApiFailedAt = 0;
-  } catch (e) {
-    vizApiFailedAt = Date.now();
-    console.log('[可视化] viz-api 加载失败（60 秒后重试）：', e?.message ?? e);
-    vizApiMod = null;
-  }
-  return vizApiMod;
 }
 
 // 记忆模块（遗忘曲线/约定到期）：只有打开「识海」那页才 import，不拖慢面板启动
@@ -221,22 +191,6 @@ function serveRoomFile(res, relPath) {
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return json(res, 404, { ok: false, error: 'not found' });
   const type = ROOM_MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
   res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache', 'content-length': fs.statSync(file).size });
-  return fs.createReadStream(file).pipe(res);
-}
-
-/** 静态文件：public/viz/ 内（三套可视化面板），与 serveRoomFile 同样的越界/前缀/MIME 校验。 */
-function serveVizFile(res, relPath) {
-  const clean = decodeURIComponent(String(relPath || '')).replace(/\\/g, '/');
-  if (clean.includes('..')) return json(res, 400, { ok: false });
-  const file = path.join(VIZ_DIR, clean);
-  if (!file.startsWith(VIZ_DIR + path.sep) && file !== VIZ_DIR) return json(res, 403, { ok: false });
-  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return json(res, 404, { ok: false, error: 'not found' });
-  const type = ROOM_MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
-  const headers = { 'content-type': type, 'cache-control': 'no-cache', 'content-length': fs.statSync(file).size };
-  // 2026-11-26：viz 目录下的次级页面（如 /viz/house/three.html）也要种 panel_token，
-  // 否则直接从地址栏打开 / 从收藏进 3D 页时，页面里 fetch /api/viz/* 会被 401 挡掉、画面全空。
-  if (type.startsWith('text/html')) headers['set-cookie'] = `panel_token=${PANEL_TOKEN}; Path=/; HttpOnly; SameSite=Strict`;
-  res.writeHead(200, headers);
   return fs.createReadStream(file).pipe(res);
 }
 
@@ -1932,74 +1886,6 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/room/')) return serveRoomFile(res, url.pathname.slice('/room/'.length));
 
-    // ── 可视化面板（Lysmor 移植）：/viz/brain/ · /viz/house/ ──────────────────
-    // 纯静态页，数据全走上面的 /api/viz/*；和 /room/ 一样种 panel_token cookie，
-    // 这样直接用浏览器打开也能调 /api/*。
-    if (url.pathname === '/viz' || url.pathname === '/viz/') {
-      res.writeHead(302, { location: '/viz/brain/' });
-      return res.end();
-    }
-    if (url.pathname === '/viz/house') { res.writeHead(302, { location: '/viz/house/' }); return res.end(); }
-    if (url.pathname === '/viz/portrait') { res.writeHead(302, { location: '/viz/portrait/' }); return res.end(); }
-    if (url.pathname === '/viz/brain') { res.writeHead(302, { location: '/viz/brain/' }); return res.end(); }
-    // 户型图纸的单一真源：优先读 data/home/house-plan.json（静态根是 public/viz，取不到 data/home）。
-    // 两份文件内容一样时行为不变；以后只改 data/home 那份就生效，不用再同步副本。
-    if (url.pathname === '/viz/house/plan.json') {
-      const planFile = fs.existsSync(HOUSE_PLAN_FILE) ? HOUSE_PLAN_FILE : path.join(VIZ_DIR, 'house', 'plan.json');
-      if (!fs.existsSync(planFile) || !fs.statSync(planFile).isFile()) return json(res, 404, { ok: false, error: 'not found' });
-      res.writeHead(200, {
-        'content-type': 'application/json; charset=utf-8',
-        'cache-control': 'no-cache',
-        'content-length': fs.statSync(planFile).size,
-      });
-      return fs.createReadStream(planFile).pipe(res);
-    }
-    if (/^\/viz\/[a-z]+\/(index\.html)?$/.test(url.pathname)) {
-      const pageDir = url.pathname.split('/')[2];
-      // /viz/portrait/ 是 /viz/brain/ 的成对别名（数据接口也一样：/api/viz/portrait ≡ /api/viz/brain）。
-      // 页面只有一份（public/viz/brain/），这里转过去，别让旧链接落到 404。
-      if (pageDir === 'portrait') { res.writeHead(302, { location: '/viz/brain/' }); return res.end(); }
-      const idx = path.join(VIZ_DIR, pageDir, 'index.html');
-      if (!fs.existsSync(idx)) return json(res, 404, { ok: false, error: '这个面板还没装好：' + pageDir });
-      res.writeHead(200, {
-        'content-type': 'text/html; charset=utf-8',
-        'cache-control': 'no-store',
-        'set-cookie': `panel_token=${PANEL_TOKEN}; Path=/; HttpOnly; SameSite=Strict`,
-      });
-      return fs.createReadStream(idx).pipe(res);
-    }
-    if (url.pathname.startsWith('/viz/')) return serveVizFile(res, url.pathname.slice('/viz/'.length));
-
-    // ── 三面板只读数据（Lysmor 移植）──────────────────────────────────────
-    // 2026-11-27：生命面板按用户指令移除（/api/viz/life 与 /viz/life/ 一并不再提供）。
-    // /api/viz/house     3D 大平层：所在房间与坐标、路线、最近 15 分钟事件
-    // /api/viz/portrait  全量画像：识海节点与边、遗忘曲线、会话摘要、日记
-    // 三条都只读：不写她的状态、不产生事件。任何异常都走 200 + {ok:false}，
-    // 绝不 500、绝不影响聊天主路径。
-    if (VIZ_ROUTES.has(url.pathname)) {
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        return json(res, 200, { ok: false, api: VIZ_ROUTES.get(url.pathname), reason: 'method_not_allowed', allow: 'GET' });
-      }
-      const name = VIZ_ROUTES.get(url.pathname);
-      try {
-        const viz = await vizMod();
-        if (!viz || typeof viz[name] !== 'function') {
-          return json(res, 200, {
-            ok: false, v: 1, api: name, at: Date.now(),
-            reason: 'viz_module_unavailable',
-            error: 'src/viz-api.mjs 没加载起来（60 秒后会重试）'
-          });
-        }
-        return json(res, 200, await viz[name](url.searchParams));
-      } catch (e) {
-        return json(res, 200, {
-          ok: false, v: 1, api: name, at: Date.now(),
-          reason: 'viz_route_failed',
-          error: String(e?.message ?? e).slice(0, 300)
-        });
-      }
-    }
-
     if (url.pathname === '/api/home/state') {
       try {
         const hm = await homeMod();
@@ -2471,22 +2357,6 @@ const server = http.createServer(async (req, res) => {
           const token = readToken();
           await startDetached('cmd.exe', ['/c', 'start', '', `${bridgeBase()}/?token=${token}`], BRIDGE);
           out.detail = '已打开桥接控制台'; break;
-        }
-        case 'open:viz:brain':
-        case 'open:viz:house': {
-          // 2026-11-26：三套可视化面板（Lysmor 移植）。照 open:brain 用 panelhost.exe 开窗，
-          // 任务栏图标与 GPU 参数跟面板一致；找不到 panelhost.exe 才退回系统默认浏览器。
-          // 页面本身会种 panel_token cookie，所以窗口里的 fetch /api/viz/* 直接可用。
-          const vizName = action.slice('open:viz:'.length);   // brain / house / life
-          const vizLabel = { brain: '全量画像', house: '3D 大平层' }[vizName] || vizName;
-          const vizUrl = `http://127.0.0.1:${PORT}/viz/${vizName}/`;
-          try {
-            const host = path.join(ROOT, 'panelhost.exe');
-            if (fs.existsSync(host)) await startDetached(host, [vizUrl], ROOT);
-            else await startDetached('cmd.exe', ['/c', 'start', '', vizUrl], ROOT);
-            out.detail = '已打开' + vizLabel + '：' + vizUrl;
-          } catch (e) { out.ok = false; out.detail = '打不开' + vizLabel + '：' + (e?.message ?? e); }
-          break;
         }
         case 'open:brain': {
           // 2026-11-12：实时脑图用面板窗口打开（同图标、同 GPU 参数）

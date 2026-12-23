@@ -239,6 +239,12 @@
       "idleThresholdMs": 900000,
       "probability": 0.3
     },
+    "freePlay": {
+      "enabled": true,
+      "perDay": 3,
+      "minGapMinutes": 120,
+      "quiet": "01:00-08:00"
+    },
     "feedback": {
       "maxLength": 500,
       "notifyOwnerOnError": false
