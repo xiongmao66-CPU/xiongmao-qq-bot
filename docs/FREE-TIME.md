@@ -1,6 +1,6 @@
 # 自由时间（freePlay）
 
-> 没人找它的时候，它自己找点事做。  
+> 没人找它的时候，它自己找点事做。
 > 实现：`src/bridge.js` 的 `maybeFreePlayWake()`（由主循环的 setInterval 定时调用），状态文件 `state/freeplay.json`，日志前缀 `[自由时间]`。
 
 ## 1. 它是什么

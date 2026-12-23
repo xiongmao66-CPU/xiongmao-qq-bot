@@ -48,7 +48,7 @@
 |---|---|
 | 真实 QQ 号 / 群号 | 0 命中 |
 | 含本机用户名的路径（C:/Users/Windows）或 D:/ 个人安装路径 | 0 命中 |
-| 成人技能名 xiongmao-crms | 0 命中 |
+| 仅限本地的成人向技能名与正文 | 正文 0 命中；名称仅 docs/INSTANCE-PACK.md:82 一处说明性提及（明确不在镜像与仓库中） |
 | 真实令牌（ghp_ / github_pat_ / 长 accessToken） | 0 命中 |
 | 文档与页面的展示文案中的网关产品名（README、docs、launcher、public） | 已全部改为「OneBot 网关」等通用叫法（HTML/JS 注释里也不再出现） |
 
