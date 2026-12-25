@@ -25,6 +25,7 @@
 
 - 对比 13 个本地开源方案与 9 个云服务，结论：**GPT-SoVITS v2ProPlus** 是「Windows + 8GB 显存 + 零成本 + 本地 + 偶发中文」这组约束下的默认。
 - 接入方式选**服务端行首标记**（`[语音]`）而不是给模型加「发语音」工具：固定 token 成本从工具定义级降到几十 token/轮，且不增加额外回合。
+- 换音色方法（zero-shot：换参考音频 + 参考文本、重启服务即生效）见 [docs/VOICE.md](VOICE.md) §3.1。
 - 省 token 的完整做法见 README 顶部与 [docs/INSTANCE-PACK.md](INSTANCE-PACK.md)。
 
 ## 2026-12-25 · 本地语音合成上线
