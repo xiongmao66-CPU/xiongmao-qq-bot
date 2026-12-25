@@ -60,6 +60,7 @@
 - 实测：熔断卸载后 RSS 5.9 MB、显存从 3222 MiB 回到 2103.6 MB（其它程序基线）；恢复后稳态 RSS 1018–1755 MB；稳态延迟 1.23–1.92 s，与旧版同一水平。
 - 默认配置：`{"enabled":true,"sample_interval_s":1,"mem_used_pct_limit":95,"vram_used_pct_limit":95,"breach_samples":3}`。
 - 未在真实 95% 压力下触发过（测试机平时内存 72–86%、显存 35–44%）；阈值边界由单元测试覆盖。
+- **实测环境（2026-12-26 本机采集）**：AMD Ryzen 5 5600（6 核 12 线程）/ 15.93 GB 内存 / NVIDIA GeForce RTX 5060 8 GB（驱动 596.49）/ Windows 11 专业版 10.0.22631 / Python 3.11.9 / PyTorch 2.7.0+cu128（CUDA 12.8）/ GPT-SoVITS v2ProPlus（源码 6d51ffc）；依赖 numpy 1.26.4、soundfile 0.14.0、fastapi 0.115.6、uvicorn 0.30.6、pydantic 2.10.6、pedalboard 0.9.26、psutil 7.2.2。完整表与采集方式见 [docs/VOICE.md](VOICE.md) §6.3。
 
 ### 控制面板
 

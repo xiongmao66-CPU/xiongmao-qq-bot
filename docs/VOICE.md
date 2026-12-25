@@ -234,7 +234,7 @@
 }
 ```
 
-### 6.2 实测（RTX 5060 8GB / 16GB RAM）
+### 6.2 实测（环境见 6.3：RTX 5060 8GB / 16GB RAM）
 
 | 时点 | 进程工作集 RSS | 整卡显存 |
 |---|---:|---:|
@@ -249,7 +249,26 @@
 - 熔断测试：临时把内存阈值改 30%、显存阈值改 20%，3 次采样内熔断，`/say` 返回 503；恢复默认值并 `/guard/reset` 后返回 200。
 - 未在真实 95% 压力下触发过：测试机平时内存 72–86%、显存 35–44%，阈值边界由单元测试覆盖（含 ≥ 边界、连续 3 次才熔断、正常采样清零、未加载不触发）。
 
-### 6.3 已知局限
+### 6.3 实测环境（2026-12-26 本机采集）
+
+下面这组配置就是第 6.2 节数据跑出来的机器与软件版本；换机器后请以自己实测为准，不要直接套用这些数值。
+
+| 项 | 实测值 | 采集方式 |
+|---|---|---|
+| CPU | AMD Ryzen 5 5600 6-Core Processor（6 核 12 线程） | `Win32_Processor` |
+| 内存 | 15.93 GB（Windows 报告 16 GB 级；TTS 进程看到 16310 MB） | `Win32_ComputerSystem` / `psutil.virtual_memory()` |
+| GPU | NVIDIA GeForce RTX 5060，8151 MiB（约 8 GB）显存 | `nvidia-smi --query-gpu=name,memory.total` |
+| 显卡驱动 | 596.49 | `nvidia-smi --query-gpu=driver_version` |
+| 操作系统 | Microsoft Windows 11 专业版，10.0.22631（Build 22631） | `Win32_OperatingSystem` |
+| Python | 3.11.9 | 运行 TTS 的独立解释器 |
+| PyTorch | 2.7.0+cu128（CUDA 12.8 构建，`torch.cuda.is_available()` 为 True，算力 12.0） | `torch.__version__` / `torch.version.cuda` |
+| 语音模型 | GPT-SoVITS v2ProPlus（`tts_infer_custom.yaml` version: v2ProPlus；s1v3.ckpt + s2Gv2ProPlus.pth） | 服务配置 |
+| GPT-SoVITS 源码 | 本地副本 commit 6d51ffc（2026-11-12） | `git log -1` |
+| 依赖版本 | numpy 1.26.4、soundfile 0.14.0、fastapi 0.115.6、uvicorn 0.30.6、pydantic 2.10.6、pedalboard 0.9.26、psutil 7.2.2、librosa 0.10.2、transformers 4.51.3、faster_whisper 1.2.1 | 解释器内逐项导入读取 |
+
+> 说明：语音模型常驻在 GPU 上，显存占用率按**整卡**统计（含桌面、壁纸引擎、浏览器等其它程序，测试时其它程序约占 2 GB）；内存占用率按**整机**统计（`total - available`）。所以同一台机器上「显存已用」的绝对值会随其它程序波动，判据看的是百分比。实测区间内整机内存平时约 72–86%、显存约 35–44%；95% 阈值没有在真实压力下触发过，只在临时低阈值下验证了熔断与恢复流程（见 6.2）。
+
+### 6.4 已知局限
 
 - 释放模型后私有提交量（约 8 GB）不会回落，这是 Windows 页面文件语义，不是泄漏。
 - 从超限到熔断有约 2–3 秒窗口（1 秒采样 × 3 次），期间正在合成的句子会被中止。
