@@ -136,6 +136,21 @@ local-embed/ 是一个小巧的 OpenAI 兼容 /v1/embeddings 服务：基于 Xen
 
 公开演示页在 [docs/demo/panel.html](docs/demo/panel.html)，它用的是同一份界面代码，只喂样本状态、不碰真实服务；截图见上。
 
+### 语音合成：用自己的声音读任意中文
+
+语音分两段：**发送**已有音频是公开仓库里就有的能力（`src/voice-core.js`、`scripts/send-voice.mjs`）；**按文本合成**是本机运行环境新增的一层——本地 GPT-SoVITS v2ProPlus 服务（`127.0.0.1:3211`）按 5–10 秒参考音频 zero-shot 克隆，桥接只在消息行首看到 `[语音]` 标记时才调用它，失败自动降级纯文本。完整方法见 **[docs/VOICE.md](docs/VOICE.md)**，近几日改动见 **[docs/CHANGELOG.md](docs/CHANGELOG.md)**。
+
+调音上真正有用的几条（全部实测过，数据在文档里）：
+
+- **语气来自参考音频，不来自温度**：温度 1.0 → 1.30 反而让语调起伏变小；想要情绪就换一段情绪更足的原声。
+- **先修硬伤再谈听感**：int16 当 float 写 PCM16 曾造成 70% 采样削波；按标点分段 + 段间 0.3 秒静音是「顿挫感」的根因（改 `cut0` + `fragment_interval = 0`）。
+- **变调归零最自然**：−2.0 / −0.75 半音都显得低沉发紧，最终 0.0 半音 + 温度 1.0 + 语速 1.10。
+- **轻去气声**：5.5 kHz 以上 −3 dB、250 Hz +1.5 dB、轻压缩、峰值 0.92；解决「气声太多、有气无力」。
+- **过载就停**：内存或显存 ≥ 95% 连续 3 次采样 → 熔断卸载并拒收，忙时不排队；不做空闲卸载，手动恢复。
+- **听感只能靠耳朵定**：F0、动态、谐波占比、ASR 只用来粗筛；A/B 一律按 RMS −20 dBFS 等响。
+
+> 调好的语音数据（参考音频、试听/样音 wav、合成输出、模型权重）只留在本机，不随仓库上传；这里只写方法。
+
 ### 可视化
 
 public/ 下是纯前端静态页：
@@ -247,7 +262,7 @@ xiongmao-qq-bot/
 └─ LICENSE / THIRD_PARTY_NOTICES.md / README.md
 ```
 
-说明文档按主题放在 docs/ 下：运行机制看 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，自由时间看 [docs/FREE-TIME.md](docs/FREE-TIME.md)，插件与镜像看 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)，人格卡看 [docs/PERSONA-GUIDE.md](docs/PERSONA-GUIDE.md)，维护看下面一节。
+说明文档按主题放在 docs/ 下：运行机制看 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，自由时间看 [docs/FREE-TIME.md](docs/FREE-TIME.md)，语音合成与调音看 [docs/VOICE.md](docs/VOICE.md)，近期更新看 [docs/CHANGELOG.md](docs/CHANGELOG.md)，插件与镜像看 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)，人格卡看 [docs/PERSONA-GUIDE.md](docs/PERSONA-GUIDE.md)，维护看下面一节。
 
 ## 维护指南：两套做法，按需选择
 
