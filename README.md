@@ -31,13 +31,11 @@
 | 5 | **本地向量检索** | CPU 跑 bge-small-zh 做召回，不花外部积分 |
 | 6 | **会话轮换与预算** | `sessionRotateTokens` / `dailyTokenLimit` 是可调旋钮，默认关闭，需要时再开 |
 
-要点：**让固定开销变小、让长历史变短、让重复前缀命中缓存**。完整口径、费率来源与逐条实现见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md) 的「把 token 花在刀刃上」一节。
+**让固定开销变小、让长历史变短、让重复前缀命中缓存**。完整口径、费率来源与逐条实现见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md) 的「把 token 花在刀刃上」一节。
 
 ---
 
 ## 它是一套什么样的系统
-
-链路：
 
 **QQ 客户端 → OneBot v11 网关 → qq-bridge（核心）→ DeepSeek Harness（DSH）智能体会话 → 回复回到 QQ**
 
@@ -205,6 +203,17 @@ public/ 下是纯前端静态页：
 ## 快速开始
 
 **环境**：Windows 10/11、Node.js ≥ 22.13（开发时使用 v24）、一个能提供 OneBot v11 接口的 QQ 网关、一个可用的 DeepSeek Harness 实例（DSH ≥ 0.2.2 的 rc 系列）。
+
+完整启动顺序（QQ 客户端 → SnowLuma 网关 → qq-bridge → DSH 智能体会话）：
+
+1. 登录 QQ 客户端，启动 OneBot v11 网关（本机为 SnowLuma，WebUI :5099，HTTP 3000 / WS 3001），确认网关已连上 QQ。
+2. 启动 DSH 实例（机器人会话所在实例），确认它在线、插件与预设已加载，记下它的地址与令牌。
+3. 按下面命令安装依赖、生成 `config.json` 并填入 DSH 地址与令牌、OneBot 网关地址与令牌、管理员 QQ。
+4. 启动 `node src/bridge.js`（:3100），确认桥接与网关的 WebSocket 连上、MCP 端点可用。
+5. 需要面板时另起窗口运行 `node launcher/server.mjs`（:3210），填入面板令牌；需要本地向量检索时再在 `local-embed/` 执行 `npm install` 与 `node local-embed/server.mjs`（:9310）。
+6. 在 QQ 私聊或群里 @ 机器人发一条消息，验证「QQ → 网关 → 桥接 → DSH → 回复回 QQ」整条链路。
+
+停止时反向进行：先停桥接与可选组件，再停 DSH 实例，最后停网关；全链路没有开机自启，重启后按上面 1→4 的顺序手动拉起。
 
 ```powershell
 git clone https://github.com/xiongmao66-CPU/xiongmao-qq-bot.git
