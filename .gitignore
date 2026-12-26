@@ -1,7 +1,16 @@
 node_modules/
 
-
+# 本机配置、管理凭据和个人素材
 /config.json
+/scripts/privacy-rules.json
+/launcher/.panel-token
+/launcher/.panel-config.json
+/launcher/panel.config.json
+/launcher/tts-warmup.json
+/launcher/tts-model.json
+/launcher/.panel-boot.log
+/roles/
+/audio/
 
 # local screenshot profile / scratch
 _tmp-edge-profile/
