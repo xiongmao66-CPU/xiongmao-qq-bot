@@ -66,7 +66,7 @@
 | 图库 | 20 | 翻自己的图库或他的相册，挑一张有感觉的存进自己图库，写一句为什么留 |
 | 手机 | 20 | 先 `qq_load_tools(groups=["phone"])`，再看看手机、刷一会儿；不装东西、不碰支付 |
 | B站 | 15 | 先 `qq_load_tools(groups=["bili"])`，逛首页推荐或搜点想看的，挑一条最想说的附链接；不点赞评论一堆 |
-| 星露谷 | 10 | 先 `qq_load_tools(groups=["junimo"])`，`junimo_game_launch` → `junimo_load_save slot 0` → 做点农活 / 逛逛 → `sleep` 存档 |
+| 星露谷 | 10 | 先 `qq_load_tools(groups=["junimo"])`，`junimo_game_launch` → `junimo_load_save slot 0` → 做点农活 / 逛逛 → `sleep` 存档；游戏接入仍在持续优化，属于半成品但已经能跑 |
 | 空间 | 10 | 看看他的 QQ 空间，合适就点赞或评论；别人的空间碰不到 |
 
 几条关键规则，全部来自 src/bridge.js 的实现（完整版在 [docs/FREE-TIME.md](docs/FREE-TIME.md)）：
@@ -165,7 +165,7 @@ local-embed/ 是一个小巧的 OpenAI 兼容 /v1/embeddings 服务：基于 Xen
 
 public/ 下是纯前端静态页：
 
-- **/room/ 3D 小屋**：Three.js 搭建的 3D 小屋，有家具、宠物与角色动作，随时间变化的光照。入口在面板「记忆星图 / 3D 小屋」。
+- **/room/ 3D 小屋**：Three.js 搭建的 3D 小屋，有家具、宠物与角色动作，随时间变化的光照。入口在面板「记忆星图 / 3D 小屋」。目前仍在持续优化，属于半成品，但已经可以使用。
 - **/brain 记忆星图**：按脑区分簇的实时脑图，数据走 /api/brain/snapshot 与 SSE /api/brain/events（桥接 :3100，需要控制台令牌）。面板按钮打开的就是它。
 - **/tbgjx 贴吧素材库**：见下一节。
 - **旧 /viz/brain/ 与 /viz/house/**：2026-11 移植的「全量画像」「3D 大平层」，已整体归档到 archive/public/viz/，路由与面板动作同步移除。公开仓库不再提供。
@@ -326,7 +326,7 @@ xiongmao-qq-bot/
 | dsh-plugin-wallpaper-engine | DSH Web 界面的壁纸与主题 |
 | dsh-workspace-reconciler | 按会话 cwd 对账工作区 |
 
-其中 **WorkBuddy 插件（dsh-connect-workbuddy）本身就是那层「反代」**：它把本机登录的 WorkBuddy 模型接进 DSH 的模型选择器，同时在本进程内跑一个 OpenAI 兼容的本地 shim，按上游目录读取每个模型的积分倍率、维护账号池。这套做法不绑定 WorkBuddy——把同一套「本地 shim + 账号池 + 倍率」的思路换到别的 provider 一样成立。具体机制、一天积分消耗的测算和省 token 的做法，见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)。
+其中 **WorkBuddy 插件（dsh-connect-workbuddy）本身就是那层「反代」**：它把本机登录的 WorkBuddy 模型接进 DSH 的模型选择器，同时在本进程内跑一个 OpenAI 兼容的本地 shim，按上游目录读取每个模型的积分倍率、维护账号池，优先挑倍率最低、快到期的渠道。它是让 QQ 机器人每天聊天把成本压到最低、甚至接近免费的基础——配合前面的缓存命中、工具按需加载和压缩，日常聊天可以尽量走低倍率/免费档，而不是每条都烧高价模型。这套做法不绑定 WorkBuddy——把同一套「本地 shim + 账号池 + 倍率」的思路换到别的 provider 一样成立。具体机制、一天积分消耗的测算和省 token 的做法，见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)。
 
 > 该镜像来自一次真实导出，适合留给维护者或想复刻环境的人作参考与校验；需要对应版本的 DSH 才可能导入。本仓库不承诺在任何版本上都能一键还原，字段说明见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)。
 
