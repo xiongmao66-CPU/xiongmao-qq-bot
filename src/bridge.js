@@ -27,6 +27,7 @@ import { recall as recallMemory, remember as rememberMemory, tokenize as tokeniz
 import { embedTexts, loadIndex as loadEmbeddingIndex, saveIndex as saveEmbeddingIndex, indexDelta, vectorScores, hashText } from './embeddings.js';
 import { relationLine, pruneRelations, bumpRelation, loadRelations, relationStory } from './relations.js';
 import { decideWake, DEFAULT_OWNER_NAMES, resolveWakeLimits } from './wake-rules.js';
+import { planDiaryWake, recordDiaryWake, PROACTIVE_WAKE_SHARED_COOLDOWN_MS } from './diary-wake-schedule.js';
 import { fileURLToPath } from 'node:url';
 import { SnowLumaWebSocketClient, text } from '@snowluma/sdk';
 import { NodeApiClient, unwrap, createTurnCollector, discoverDshLaunchToken } from './dsh-client.js';
@@ -3386,7 +3387,7 @@ async function main() {
     snowlumaWatchStarted = true;
     // 首次延后一点，避免与启动时的连接/自愈抢时序
     setTimeout(() => { void pollSnowlumaStatus(); }, 5000);
-    setInterval(() => { void maybeBiliInboxWake(); void maybeFreePlayWake(); void maybePromiseDueWake(); void maybeRotateChatSessions(); void maybeDailySessionReset(); void ensureEmbeddingIndex(); try { recoverChainToFront(); } catch {} try { rescueStuckUnread(); } catch {} void breakStuckTurns(); try { for (const k of [...deferredPrompts.keys()]) if (!isConversationBusyV2(k, getSocialV2State(k))) drainDeferredPrompts(k); } catch {} }, 60000).unref?.();
+    setInterval(() => { void maybeBiliInboxWake(); void maybeFreePlayWake(); void maybeDiaryWake(); void maybePromiseDueWake(); void maybeRotateChatSessions(); void maybeDailySessionReset(); void ensureEmbeddingIndex(); try { recoverChainToFront(); } catch {} try { rescueStuckUnread(); } catch {} void breakStuckTurns(); try { for (const k of [...deferredPrompts.keys()]) if (!isConversationBusyV2(k, getSocialV2State(k))) drainDeferredPrompts(k); } catch {} }, 60000).unref?.();
     // 2026-11-14：启动时把上下文管理策略打出来，避免"到底还开不开 token 轮换"只能靠猜
     {
       const tkP = resolveRotateThreshold(cfg, 'private:0');
@@ -10525,6 +10526,7 @@ async function main() {
 
   // ── 自由时间：每天一两次，没人找她时，让她自己用用工具、找点事做 ──────────
   const FREEPLAY_FILE = path.join(ROOT, 'state', 'freeplay.json');
+  let lastProactiveWakeAt = 0;
   async function maybeFreePlayWake() {
     try {
       let rawCfg = {};
@@ -10555,6 +10557,7 @@ async function main() {
       const freeplayLastChatAt = Math.max(Number(freeplaySt.lastIncomingAt) || 0, Number(freeplaySt.lastAiReplyAt) || 0, ...Array.from(socialV2.conversations.values()).map((s) => Math.max(Number(s.lastIncomingAt) || 0, Number(s.lastAiReplyAt) || 0)));
       if (freeplayLastChatAt && Date.now() - freeplayLastChatAt < freeplayQuietMs) return;
       if (Array.isArray(freeplaySt.unread) && freeplaySt.unread.length > 0) return;
+      if (lastProactiveWakeAt && Date.now() - lastProactiveWakeAt < PROACTIVE_WAKE_SHARED_COOLDOWN_MS) return; // 只共享防撞冷却，不共享配额
       // 保底：当天还没做过、且已过 10 点，就强制触发一次（最迟 11 点前）
       const guaranteed = Number(rec.count || 0) === 0 && h >= 10;
       if (!guaranteed && Math.random() > 0.25) return; // 其余时间每分钟 25% 机会
@@ -10562,7 +10565,6 @@ async function main() {
       const port = Number(cfg.consolePort) || 3100;
       // 自由时间按权重选一个主题，避免总是刷 B站；同一种连续出现时重掷一次。
       const ACTIVITIES = [
-        ['日记', 25, '【自由时间·日记】没人找你。写一条今天真正在意的小事，多写当时的念头和没说出口的话，不写总结；有做法变化就写进「变」。写完不用汇报。'],
         ['图库', 20, '【自由时间·图库】没人找你。翻翻自己的图库，或他的相册，挑一张有感觉的存进自己图库，写一句为什么留。不用汇报。'],
         ['手机', 20, '【自由时间·手机】没人找你。先调用 qq_load_tools(groups=["phone"]) 加载手机分组，再看看手机，刷一会儿也行，看到什么想说的记一句；别装东西、别碰支付。'],
         ['B站', 15, '【自由时间·B站】没人找你。先调用 qq_load_tools(groups=["bili"]) 加载 B站 分组，再去 B站 逛一圈：首页推荐、顺着逛或搜点想看的；挑一条最想跟他说的，说说好在哪，附上链接。不用报告逛了什么，别点赞/评论一堆。'],
@@ -10578,8 +10580,9 @@ async function main() {
       let act = pickAct();
       if (rec.lastActivity === act[0]) act = pickAct();
       rec.lastActivity = act[0];
-      const message = act[2] + '\n\n【先看现在适不适合】如果这会儿正在和他聊天（有未读消息，或刚聊完没冷下来），就跳过这次自由时间，别硬插进来；即使做了，也别把游戏、图库、日记这些事和正在聊的内容说岔了、撞了。';
+      const message = act[2] + '\n\n【先看现在适不适合】如果这会儿正在和他聊天（有未读消息，或刚聊完没冷下来），就跳过这次自由时间，别硬插进来；即使做了，也别把游戏、图库这些事和正在聊的内容说岔了、撞了。';
       log(`[自由时间] 本次主题：${act[0]}`);
+      lastProactiveWakeAt = Date.now();
       const r = await fetch(`http://127.0.0.1:${port}/api/console/notify-ai`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-console-token': token },
@@ -10598,6 +10601,56 @@ async function main() {
       log(`[自由时间] 已叫她自己去用用功能（今天第 ${rec.count}/${perDay} 次）`);
     } catch (e) {
       if (e?.code !== 'ENOENT') log(`[自由时间] 检查失败：${e?.message ?? e}`);
+    }
+  }
+
+  const DIARY_WAKE_FILE = path.join(ROOT, 'state', 'diary-wake.json');
+  async function maybeDiaryWake(nowOverride) {
+    try {
+      let rawCfg = {};
+      try { rawCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8').replace(/^\uFEFF/, '')); } catch {}
+      if (!rawCfg.diary) return;
+      const key = `private:${rawCfg.ownerQQ || cfg.ownerQQ}`;
+      const hasSession = !!state.sessions?.[key];
+      const st = hasSession ? getSocialV2State(key) : null;
+      let rec = null;
+      try { rec = JSON.parse(fs.readFileSync(DIARY_WAKE_FILE, 'utf8')); } catch {}
+      // 防打扰：看主人的私聊和机器人自己在其它会话的最近发言；静默群里别人闲聊不算，否则日记会被永久饿死。
+      const otherLastBotReplyAt = Math.max(0, ...Array.from(socialV2.conversations.entries()).filter(([k]) => k !== key).map(([, s]) => Number(s?.lastAiReplyAt) || 0));
+      const lastChatAt = hasSession ? Math.max(
+        Number(st?.lastIncomingAt) || 0,
+        Number(st?.lastAiReplyAt) || 0,
+        otherLastBotReplyAt,
+      ) : 0;
+      const anyBusy = hasSession && Array.from(socialV2.conversations.entries()).some(([k, s]) => isConversationBusyV2(k, k === key ? st : s));
+      const now = nowOverride != null ? new Date(nowOverride) : new Date();
+      const plan = planDiaryWake({
+        now,
+        cfg: rawCfg,
+        rec,
+        sessionReady: hasSession,
+        busy: anyBusy,
+        lastChatAt,
+        unreadCount: Array.isArray(st?.unread) ? st.unread.length : 0,
+        lastProactiveAt: lastProactiveWakeAt,
+      });
+      if (!plan.wake) return;
+      const token = fs.readFileSync(path.join(ROOT, 'state', 'console-token'), 'utf8').trim();
+      const port = Number(rawCfg.consolePort) || 3100;
+      lastProactiveWakeAt = Date.now();
+      log(`[日记时间] 叫她写日记（今日第 ${plan.count + 1}/${plan.perDay} 次，${plan.slot}段）`);
+      const r = await fetch(`http://127.0.0.1:${port}/api/console/notify-ai`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-console-token': token },
+        body: JSON.stringify({ key, message: plan.message })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false) { log(`[日记时间] 叫醒失败：${j.error || r.status}`); return; }
+      const next = recordDiaryWake(rec, now, plan);
+      fs.writeFileSync(DIARY_WAKE_FILE, JSON.stringify(next));
+      log(`[日记时间] 已叫她写日记（今天第 ${next.count}/${plan.perDay} 次，${plan.slot}段）`);
+    } catch (e) {
+      if (e?.code !== 'ENOENT') log(`[日记时间] 检查失败：${e?.message ?? e}`);
     }
   }
 

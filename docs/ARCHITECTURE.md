@@ -76,6 +76,7 @@ OneBot 网关 ──HTTP/WS──▶ qq-bridge
 - **会话轮换**：`sessionRotateTokens` 默认 0（关闭）；群聊按 `sessionRotateTokensByKind.group` 轮换。
 - **模型链**：主模型 + 备用模型 + 价格表，失败自动降级。
 - **状态文件**：`state/*.json` 存会话、日程、唤醒、模型链；`data/` 存记忆、日记、图库。
+- **日记时间独立调度**：日记不占自由时间主题池与配额；`maybeDiaryWake()`（规则在 `src/diary-wake-schedule.js`）独立按 `diary.maxPerDay`（默认 5）与时段目标唤醒，状态写 `state/diary-wake.json`，与自由时间只共享 60 秒防撞冷却。详见 [FREE-TIME.md §9](FREE-TIME.md#9-日记时间独立调度)。
 
 ## 6. 换一个 agent 宿主要改什么
 

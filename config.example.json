@@ -281,5 +281,13 @@
     "maxTokens": 4096,
     "maxResults": 8,
     "timeoutMs": 35000
+  },
+  "diary": {
+    "maxPerDay": 5,
+    "wake": {
+      "enabled": true,
+      "minGapMinutes": 120,
+      "activityQuietMinutes": 15
+    }
   }
 }

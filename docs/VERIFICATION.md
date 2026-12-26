@@ -14,7 +14,7 @@
 
 运行入口：node scripts/run-public-tests.mjs（即 npm run test:offline）
 
-以下 17 个测试文件全部 exit 0（2026-12-26 追加 test-tts-warmup-wait.mjs）：
+以下 18 个测试文件全部 exit 0（2026-12-26 追加 test-tts-warmup-wait.mjs；同日晚追加 test-diary-wake-schedule.mjs，需先 npm install 以加载 harness 依赖）：
 
 - test-daily-budget.mjs（8/8）
 - test-embeddings.mjs（8/8）
@@ -33,6 +33,7 @@
 - test-v2-wait.mjs（通过；使用仓库根的示例 config.json）
 - test-hardening.mjs（通过）
 - test-tts-warmup-wait.mjs（10/10；2026-12-26 新增：后台 TTS 加载窗口等待逻辑）
+- test-diary-wake-schedule.mjs（13/13；2026-12-26 新增：日记与自由时间独立调度，纯规则 + 临时 harness 集成 + 静态接线）
 
 **未纳入公开离线套件的用例**（按「通过项才纳入」处理）：
 
