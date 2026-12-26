@@ -18,8 +18,9 @@
 
 大家最常问的，正好对应仓库里的做法：
 
+- **最重要的还是人格卡**：不管是养一条鱼，还是做一个自己喜欢的角色的机器人，真正决定它像不像「那个人」的是人格卡——怎么说话、在意什么、底线在哪。人格写在 `roles/*.md`（公开仓库不收录人格卡原文）与预设的 persona 段里，换角色只改文件。写法见 [docs/PERSONA-GUIDE.md](docs/PERSONA-GUIDE.md)，开源示范见 [docs/PERSONA-SAMPLE.md](docs/PERSONA-SAMPLE.md)。
+- **也可以把本仓库链接丢给自己的 AI**：让正在用的 AI 读这份 README 和 docs，照着从零部署一个属于自己的机器人——装依赖、填配置、把网关 / 桥接 / 面板拉起来，一步步带你走完。
 - **先把它接进 QQ**：一台常开的 Windows 电脑，QQ 客户端 → OneBot v11 网关 → qq-bridge → DSH → 回到 QQ。安装顺序见「快速开始」，图解见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
-- **给它一个人设**：人格写在 `roles/*.md`（公开仓库不收录人格卡原文）与预设的 persona 段里，决定它怎么说话、在意什么、底线在哪。写法见 [docs/PERSONA-GUIDE.md](docs/PERSONA-GUIDE.md)，开源示范见 [docs/PERSONA-SAMPLE.md](docs/PERSONA-SAMPLE.md)。
 - **别让它一换会话就失忆**：靠的是记忆落在硬盘上——识海（长期记忆，带权重、衰减、强化）、日记、图库、关系；会话只是一张可以丢的草稿纸，清理或压缩会话不会带走它认得你的那部分。
 - **让它会自己找事做**：每天 3 个自由时间配额段，到点且安静时它按权重自己挑一件事——写日记、翻图库、刷手机、逛 B站、下地种两垄菜、看你的 QQ 空间。想主动找人说话，私聊里还有主动开场与延迟追问。群聊里不点名就不抢话。
 - **让它不只会打字**：本地 GPT-SoVITS 语音合成，5–10 秒参考音频就能克隆音色；表情包、图片、引用回复、QQ 空间都能走。详见 [docs/VOICE.md](docs/VOICE.md)。
