@@ -661,16 +661,17 @@ function ps(script, timeoutMs = 8000) {
 }
 
 const PROBE_CACHE = new Map();
-function probePort(port, host = '127.0.0.1', timeoutMs = 400) {
+function probePort(port, host = '127.0.0.1', timeoutMs = 400, fresh = false) {
   // 2026-11-18：1.5 秒内同一端口的重复探测直接复用结果（页面每 5 秒拉一次状态，5 个端口 × 多调用方）
+  // 2026-12-26：等启动的轮询必须传 fresh=true，否则 500ms 一轮的探测会被 1.5s 缓存吞掉，白等。
   const key = `${host}:${port}`;
   const hit = PROBE_CACHE.get(key);
-  if (hit && Date.now() - hit.t < 1500) return Promise.resolve(hit.v);
+  if (!fresh && hit && Date.now() - hit.t < 1500) return Promise.resolve(hit.v);
   return new Promise((resolve) => {
     const sock = net.connect({ port, host });
     const done = (v) => {
       try { sock.destroy(); } catch {}
-      PROBE_CACHE.set(key, { t: Date.now(), v });
+      if (!fresh) PROBE_CACHE.set(key, { t: Date.now(), v });
       resolve(v);
     };
     sock.setTimeout(timeoutMs);
@@ -678,6 +679,17 @@ function probePort(port, host = '127.0.0.1', timeoutMs = 400) {
     sock.once('timeout', () => done(false));
     sock.once('error', () => done(false));
   });
+}
+
+/** 等端口可连的通用轮询（fresh 探测绕过缓存；cancelled 返回 true 时提前结束）。 */
+async function waitPortOpen(port, ms, step = 250, cancelled = null) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (cancelled && cancelled()) return false;
+    if (await probePort(port, '127.0.0.1', 400, true)) return true;
+    await new Promise((r) => setTimeout(r, step));
+  }
+  return false;
 }
 
 const CFG_CACHE = { mtime: -1, data: null };
@@ -1098,6 +1110,78 @@ const TTS_START_SCRIPT = String(PANEL_CFG.ttsStartScript || '').replace(/\\\\/g,
 // 单独关闭 = enabled=false + 立即停进程；启用 = enabled=true + 立即拉起；停止全部不改变启用开关。
 const TTS_TOGGLE_FILE = path.join(ROOT, 'tts-model.json');
 let ttsHealthCache = { at: 0, data: null };
+// 一键启动/面板启用把语音模型放后台加载时，这里存着那次加载的 Promise（/api/state 用它区分「加载中」与「离线」）。
+let ttsWarmup = null;
+let ttsWarmupEpoch = 0;
+let ttsWarmupError = null;   // { at, note } 最近一次后台加载失败的原因（成功后清空）
+// 桥接/调用方读这个文件：只要标记还在且没过期，语音合成前就先等 TTS 就绪，别在加载窗口里降级成文字。
+// （2026-12-26：TTS 是先加载模型+预热、后监听端口，所以端口能连 = 可以合成）
+const TTS_WARMUP_FILE = path.join(ROOT, 'tts-warmup.json');
+const TTS_WARMUP_TTL_MS = 90000;
+
+function ttsWarmupRecord() {
+  try {
+    const j = JSON.parse(fs.readFileSync(TTS_WARMUP_FILE, 'utf8'));
+    if (j && Number(j.expiresAt) > Date.now()) return j;
+  } catch {}
+  return null;
+}
+
+/** 停止语音/关闭语音时调用：让还在等待的旧循环尽快退出，别让旧循环清掉新一次加载的状态。 */
+function resetTtsWarmup() {
+  ttsWarmupEpoch++;
+  ttsWarmup = null;
+  ttsWarmupError = null;
+  try { fs.rmSync(TTS_WARMUP_FILE, { force: true }); } catch {}
+}
+
+/**
+ * 语音模型后台加载（一键启动 start:all 与面板「启用语音模型」共用）。
+ * 不阻塞调用方：立即返回同一个 Promise，重复调用不会重复拉进程；就绪/失败/超时写 boot 日志，
+ * 并且 /api/state.tts.warming、tts.warmupError 同步反映状态。
+ */
+function ensureTtsWarmup(src = 'start:all') {
+  if (ttsWarmup) return ttsWarmup;
+  const myEpoch = ++ttsWarmupEpoch;
+  const startedAt = Date.now();
+  ttsWarmupError = null;
+  try { fs.writeFileSync(TTS_WARMUP_FILE, JSON.stringify({ startedAt, expiresAt: startedAt + TTS_WARMUP_TTL_MS, src }) + '\n'); } catch {}
+  const p = (async () => {
+    let note = '';
+    try {
+      if (!TTS_START_SCRIPT) note = '语音模型：未配置（panel.config.json 的 ttsStartScript）';
+      else if (!ttsModelEnabled()) note = '语音模型：已关闭（不启动）';
+      else if (await probePort(TTS_PORT, '127.0.0.1', 400, true)) note = '语音模型：已在跑';
+      else if (!fs.existsSync(TTS_START_SCRIPT)) note = '语音模型：找不到 ' + TTS_START_SCRIPT;
+      else {
+        try { await startHiddenBat(TTS_START_SCRIPT, path.dirname(TTS_START_SCRIPT)); }
+        catch (e) { note = '语音模型：启动失败 ' + (e?.message ?? e); }
+        if (!note) {
+          const up = await waitPortOpen(TTS_PORT, 60000, 250, () => ttsWarmupEpoch !== myEpoch);
+          if (ttsWarmupEpoch !== myEpoch) note = '语音模型：已取消（被停止）';
+          else note = up ? '语音模型：已就绪' : '语音模型：等了 60 秒还没起来（看 say_server.log）';
+        }
+      }
+    } catch (e) { note = '语音模型：启动失败 ' + (e?.message ?? e); }
+    return note;
+  })();
+  ttsWarmup = p;
+  // 清理必须挂在赋值之后的 then 里：同步完成的路径（比如未配置/脚本缺失）会在赋值前就跑完 IIFE，
+  // 若在 IIFE 内清 ttsWarmup 会被随后的赋值覆盖成永远 pending 的状态。
+  p.then((note) => {
+    if (ttsWarmupEpoch !== myEpoch) {   // 已被新的启动/停止取代：不碰当前状态
+      bootLog('语音模型（后台 ' + src + '）：' + note + '（已被取代，不更新状态）');
+      return note;
+    }
+    if (ttsWarmup === p) ttsWarmup = null;
+    try { fs.rmSync(TTS_WARMUP_FILE, { force: true }); } catch {}
+    ttsWarmupError = /失败|还没起来|找不到/.test(note) ? { at: Date.now(), note } : null;
+    ttsHealthCache = { at: 0, data: null };
+    bootLog('语音模型（后台 ' + src + '）：' + note + '（用时 ' + ((Date.now() - startedAt) / 1000).toFixed(1) + 's）');
+    return note;
+  }).catch(() => {});
+  return p;
+}
 
 function ttsModelEnabled() {
   try {
@@ -1148,7 +1232,7 @@ async function ttsState() {
   // 公开版只透出面板要用的状态字段：参考音频绝对路径、参考文本、输出目录都只留在本机，
   // 不随 /api/state 发给页面（面板的语音模型卡只用 online / guard / 开关这些）。
   const { ref_audio, ref_text, output_dir, gpu, ...safe } = h;
-  return { ...safe, voiceModelEnabled: ttsModelEnabled(), request: ttsRequestConfig() };
+  return { ...safe, voiceModelEnabled: ttsModelEnabled(), warming: !!ttsWarmup || !!ttsWarmupRecord(), warmupError: ttsWarmupError, request: ttsRequestConfig() };
 }
 
 /** 停语音合成：只按端口的监听者与命令行带 say_server.py 的 python 定位，不碰别的 python。 */
@@ -1179,94 +1263,143 @@ function stopLocalEmbed() {
   return ps(script, 15000);
 }
 
-/** 一键启动：QQ → SnowLuma → 注入机器人 → 桥接，每一步带超时与结果。 */
-async function startAll() {
-  const notes = [];
-  const waitPort = async (port, ms) => {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      if (await probePort(port)) return true;
-      await new Promise((r) => setTimeout(r, 500));
-    }
-    return false;
-  };
-
-  // 1) QQ
-  let snap = await procSnapshot(true).catch(() => ({ qq: 0 }));
-  if (!snap.qq) {
-    if (fs.existsSync(QQ_EXE)) {
-      try { await startDetached(QQ_EXE, [], path.dirname(QQ_EXE)); notes.push('QQ：已启动（首次可能要扫码登录）'); }
-      catch (e) { notes.push('QQ：启动失败 ' + e.message); }
-      for (let i = 0; i < 30; i++) { await new Promise((r) => setTimeout(r, 1000)); snap = await procSnapshot(true); if (snap.qq) break; }
-    } else notes.push('QQ：找不到 ' + QQ_EXE);
-  } else notes.push('QQ：已在跑');
-
-  // 2) SnowLuma
-  if (await probePort(5099)) notes.push('SnowLuma：已在跑');
-  else {
-    injectConfirmed = false;  // SnowLuma 是新起的 → 允许再确认一次注入
-    try { await startHiddenBat(path.join(SNOWLUMA_DIR, 'launcher.bat'), SNOWLUMA_DIR); } catch (e) { notes.push('SnowLuma：启动失败 ' + e.message); }
-    notes.push(await waitPort(5099, 20000) ? 'SnowLuma：已就绪' : 'SnowLuma：等了 20 秒还没起来');
-  }
-
-  // 3) 注入机器人（成功一次即标记，后续不再检查）
-  let injected = false;
-  let lastDetail = '';
-  if (injectConfirmed) {
-    injected = true;
-    notes.push('注入：此前已确认成功');
-  } else {
-    for (let i = 0; i < 15; i++) {
-      const h = await hookBotOnly();
-      lastDetail = h.detail;
-      if (h.ok) { injected = true; injectConfirmed = true; notes.push('注入：' + h.detail); break; }
-      await new Promise((r) => setTimeout(r, 2000));
-    }
-    if (!injected) notes.push('注入：未成功（' + lastDetail + '）');
-  }
-
-  // 3.5) kl 环境（机器人自己的 DSH）：必须排在桥接之前，否则桥接一起来就报
-  //      dshReady=false，第一条消息只能先压队列。
-  if (await probePort(KL_PORT)) notes.push('kl：已在跑');
-  else {
-    const kr = await startKl();
-    notes.push(kr.ok ? 'kl：已就绪' : 'kl：启动失败（' + kr.detail + '）');
-  }
-
-  // 3.6) 本地 embedding 服务：桥接的 memory.embedding 指着它，没起就会让向量索引停摆。
-  //      排在桥接之前：桥接起来后的第一次 ensureEmbeddingIndex（60s 内）就能直接补向量。
-  if (await probePort(LOCAL_EMBED_PORT)) notes.push('向量服务：已在跑');
-  else {
-    const bat = path.join(LOCAL_EMBED_DIR, 'start.bat');
-    if (!fs.existsSync(bat)) notes.push('向量服务：找不到 ' + bat);
-    else {
-      try { await startHiddenBat(bat, LOCAL_EMBED_DIR); } catch (e) { notes.push('向量服务：启动失败 ' + e.message); }
-      // 首次要加载 onnx 模型，给足 60 秒（实测冷启动约 3~10 秒）
-      notes.push(await waitPort(LOCAL_EMBED_PORT, 60000) ? '向量服务：已就绪' : '向量服务：等了 60 秒还没起来（看 local-embed/service.log）');
-    }
-  }
-
-  // 3.7) 本地语音合成（可选组件）：跟随面板「语音模型」启用开关
-  if (!TTS_START_SCRIPT) notes.push('语音模型：未配置（panel.config.json 的 ttsStartScript）');
-  else if (!ttsModelEnabled()) notes.push('语音模型：已关闭（不启动）');
-  else if (await probePort(TTS_PORT)) notes.push('语音模型：已在跑');
-  else if (!fs.existsSync(TTS_START_SCRIPT)) notes.push('语音模型：找不到 ' + TTS_START_SCRIPT);
-  else {
-    try { await startHiddenBat(TTS_START_SCRIPT, path.dirname(TTS_START_SCRIPT)); } catch (e) { notes.push('语音模型：启动失败 ' + e.message); }
-    notes.push(await waitPort(TTS_PORT, 60000) ? '语音模型：已就绪' : '语音模型：等了 60 秒还没起来');
-  }
-
-  // 4) 桥接
-  const brPort = Number(new URL(bridgeBase()).port) || 3100;
-  if (await probePort(brPort)) notes.push('桥接：已在跑');
-  else {
-    try { await startHiddenBat(path.join(BRIDGE, 'start.bat'), BRIDGE); } catch (e) { notes.push('桥接：启动失败 ' + e.message); }
-    notes.push(await waitPort(brPort, 25000) ? '桥接：已就绪' : '桥接：等了 25 秒还没起来（看 bridge.log）');
-  }
-
-  const allOk = notes.every((n) => !/失败|未成功|还没起来/.test(n));
-  return { ok: allOk, detail: notes.join('｜') };
+/** 一键启动（2026-12-26 并行化）：独立服务同时拉，只保留真正的前置依赖。
+ *  QQ + SnowLuma → 注入机器人；kl + 向量服务 → 桥接。
+ *  kl / 向量服务 / 语音模型 与 QQ / SnowLuma 同时起：kl 的 8 个 MCP 配了自动重连
+ *  （reconnect.enabled，500ms 起），桥接后到也会自己连上。
+ *  语音模型最慢（冷启动 16~25s）：放后台加载（写 tts-warmup.json 让合成调用方等它就绪），
+ *  startAll 只等核心链路就绪就返回；注入失败（如 QQ 还没登录要扫码）也不阻塞桥接，转后台看守。
+ *  返回 notes 仍按原顺序拼回，allOk 判据对核心链路不变。 */
+let startAllRun = null;
+function startAll() {
+  if (startAllRun) { bootLog('start:all 已在运行中，复用本次启动结果'); return startAllRun; }
+  startAllRun = startAllParallel().finally(() => { startAllRun = null; });
+  return startAllRun;
 }
+
+async function startAllParallel() {
+  const t0 = Date.now();
+  const doneAt = {};
+  const stamp = (k) => { doneAt[k] = Date.now() - t0; };
+  const waitPort = (port, ms) => waitPortOpen(port, ms, 250);
+  const brPort = Number(new URL(bridgeBase()).port) || 3100;
+
+  // 一次并行快照：已经在跑的不重复拉起
+  const [snap0, slUp0, klUp0, embedUp0, ttsUp0] = await Promise.all([
+    procSnapshot(true).catch(() => ({ qq: 0 })),
+    probePort(5099), probePort(KL_PORT), probePort(LOCAL_EMBED_PORT),
+    ttsModelEnabled() ? probePort(TTS_PORT) : Promise.resolve(false),
+  ]);
+
+  // ── 相互独立的服务并行起 ──────────────────────────────────────
+  const qqJob = (async () => {
+    if (snap0.qq) { stamp('qq'); return 'QQ：已在跑'; }
+    if (!fs.existsSync(QQ_EXE)) { stamp('qq'); return 'QQ：找不到 ' + QQ_EXE; }
+    try { await startDetached(QQ_EXE, [], path.dirname(QQ_EXE)); }
+    catch (e) { stamp('qq'); return 'QQ：启动失败 ' + e.message; }
+    // 只等 QQ 进程出现（登录/注入交给后面的 hookBotOnly）；tasklist 比 procSnapshot 轻
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      if (await qqProcessCount().catch(() => -1) > 0) break;
+    }
+    stamp('qq');
+    return 'QQ：已启动（首次可能要扫码登录）';
+  })();
+
+  const snowJob = (async () => {
+    if (slUp0) { stamp('snow'); return 'SnowLuma：已在跑'; }
+    injectConfirmed = false;  // SnowLuma 是新起的 → 允许再确认一次注入
+    // 残留的 snowluma.lock（上次被强杀/崩溃留下）会让 launcher.bat 120 秒内误判「已在运行」直接退出。
+    // 三个端口都空着、且锁写入超过 10 秒 → 必是残留（刚写入的可能是别的启动流程正在拉），清掉再起。
+    try {
+      const lockFile = path.join(SNOWLUMA_DIR, 'snowluma.lock');
+      if (fs.existsSync(lockFile)) {
+        const ageMs = Date.now() - fs.statSync(lockFile).mtimeMs;
+        const busy = slUp0 || (await probePort(3000, '127.0.0.1', 300, true)) || (await probePort(3001, '127.0.0.1', 300, true));
+        if (!busy && ageMs > 10000) {
+          fs.rmSync(lockFile, { force: true });
+          bootLog('清掉残留的 snowluma.lock（' + Math.round(ageMs / 1000) + 's 前留下，端口都空着）');
+        }
+      }
+    } catch {}
+    try { await startHiddenBat(path.join(SNOWLUMA_DIR, 'launcher.bat'), SNOWLUMA_DIR); }
+    catch (e) { stamp('snow'); return 'SnowLuma：启动失败 ' + e.message; }
+    const up = await waitPort(5099, 20000);
+    stamp('snow');
+    return up ? 'SnowLuma：已就绪' : 'SnowLuma：等了 20 秒还没起来';
+  })();
+
+  const klJob = (async () => {
+    if (klUp0) { stamp('kl'); return 'kl：已在跑'; }
+    const kr = await startKl();
+    stamp('kl');
+    return kr.ok ? 'kl：已就绪' : 'kl：启动失败（' + kr.detail + '）';
+  })();
+
+  const embedJob = (async () => {
+    if (embedUp0) { stamp('embed'); return '向量服务：已在跑'; }
+    const bat = path.join(LOCAL_EMBED_DIR, 'start.bat');
+    if (!fs.existsSync(bat)) { stamp('embed'); return '向量服务：找不到 ' + bat; }
+    try { await startHiddenBat(bat, LOCAL_EMBED_DIR); }
+    catch (e) { stamp('embed'); return '向量服务：启动失败 ' + e.message; }
+    // 首次要加载 onnx 模型，给足 60 秒（实测冷启动约 3~10 秒）
+    const up = await waitPort(LOCAL_EMBED_PORT, 60000);
+    stamp('embed');
+    return up ? '向量服务：已就绪' : '向量服务：等了 60 秒还没起来（看 local-embed/service.log）';
+  })();
+
+  // 每条链各自兜底：单条异常不把整次启动打崩
+  const settle = (label, p) => Promise.resolve(p).catch((e) => label + '：启动失败 ' + (e?.message ?? e));
+  const qqP = settle('QQ', qqJob), snowP = settle('SnowLuma', snowJob), klP = settle('kl', klJob);
+  const embedP = settle('向量服务', embedJob);
+
+  // 语音模型最慢（冷启动 16~25s）：交给 ensureTtsWarmup 后台加载（写 tts-warmup.json 让调用方等它就绪），
+  // 不 await 它；加载完 boot 日志记一行，状态卡从「加载中」变「在线」。
+  let ttsNoteFinal = null;
+  let ttsP;
+  if (!TTS_START_SCRIPT) ttsP = Promise.resolve('语音模型：未配置（panel.config.json 的 ttsStartScript）');
+  else if (!ttsModelEnabled()) ttsP = Promise.resolve('语音模型：已关闭（不启动）');
+  else if (ttsUp0) ttsP = Promise.resolve('语音模型：已在跑');
+  else ttsP = ensureTtsWarmup('start:all');
+  Promise.resolve(ttsP).then((note) => { ttsNoteFinal = note; }).catch(() => {});
+
+  // ── 注入：只快速试一次；QQ 还没登录（要扫码）时不阻塞桥接，交给后台看守继续补注入 ──
+  let injectNoteFinal = null;
+  const injectJob = (async () => {
+    await Promise.all([qqP, snowP]);
+    if (injectConfirmed) { stamp('inject'); return '注入：此前已确认成功'; }
+    const h = await hookBotOnly();
+    if (h.ok) { injectConfirmed = true; stamp('inject'); return '注入：' + h.detail; }
+    stamp('inject');
+    ensureInjectWatch('start:all');
+    return '注入：暂未确认（后台看守继续重试，QQ 登录/就绪后会自动注入）｜' + h.detail;
+  })();
+  settle('注入', injectJob).then((note) => { injectNoteFinal = note; }).catch(() => {});
+
+  // ── 桥接：等 kl + 向量服务（不等注入/QQ 扫码、不等 TTS 加载） ──
+  const bridgeJob = (async () => {
+    await Promise.all([klP, embedP]);
+    if (await probePort(brPort, '127.0.0.1', 400, true)) { stamp('bridge'); return '桥接：已在跑'; }
+    try { await startHiddenBat(path.join(BRIDGE, 'start.bat'), BRIDGE); }
+    catch (e) { stamp('bridge'); return '桥接：启动失败 ' + e.message; }
+    const up = await waitPort(brPort, 25000);
+    stamp('bridge');
+    return up ? '桥接：已就绪' : '桥接：等了 25 秒还没起来（看 bridge.log）';
+  })();
+
+  const [qqNote, snowNote, klNote, embedNote, bridgeNote] = await Promise.all([
+    qqP, snowP, klP, embedP, settle('桥接', bridgeJob),
+  ]);
+  const injectNote = injectNoteFinal ?? '注入：正在确认（后台看守中，QQ 登录后会自动注入）';
+  const ttsNote = ttsNoteFinal ?? '语音模型：正在后台加载';
+  const notes = [qqNote, snowNote, injectNote, klNote, embedNote, ttsNote, bridgeNote];
+  const allOk = notes.every((n) => !/失败|未成功|还没起来/.test(n));
+  const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+  const stages = Object.entries(doneAt).map(([k, v]) => k + '=' + (v / 1000).toFixed(1) + 's').join(' ');
+  bootLog('start:all 核心链路 ' + elapsed + 's 就绪｜阶段：' + stages);
+  return { ok: allOk, detail: notes.join('｜') + '｜核心链路 ' + elapsed + ' 秒就绪' };
+}
+
 
 /**
  * 只注入机器人的 QQ。
@@ -1353,7 +1486,12 @@ function stopSnowluma() {
     "}",
     "$pids | Sort-Object -Unique | ForEach-Object { try { Stop-Process -Id $_ -Force -ErrorAction Stop; \"killed $_\" } catch { \"skip $_\" } }",
   ].join(';\n');
-  return ps(script, 15000);
+  // 2026-12-26：强杀 SnowLuma 时 launcher.bat 来不及删自己的 snowluma.lock；120 秒内再启动
+  // 会被 bat 误判「已在运行」直接退出 → SnowLuma 永远起不来（实测踩到）。进程已收掉，锁必然残留，删掉。
+  return ps(script, 15000).then((r) => {
+    try { fs.rmSync(path.join(SNOWLUMA_DIR, 'snowluma.lock'), { force: true }); } catch {}
+    return r;
+  });
 }
 
 function startDetached(file, args, cwd, { hidden = false } = {}) {
@@ -1528,7 +1666,7 @@ async function buildState() {
       output: String(lastJob.output || '').slice(-6000),
     } : null,
     power: { awake: awakeStatus(), pref: awakePrefOn() },
-    hook: await hookStatusLive(),
+    hook: { ...(await hookStatusLive()), watch: { running: injectWatch.running, attempts: injectWatch.attempts, lastDetail: injectWatch.lastDetail, lastAt: injectWatch.lastAt, reason: injectWatch.reason } },
     // 2026-12-25：GPT-SoVITS 语音合成状态（在线 / 熔断 / 内存显存采样）
     tts: await ttsState(),
     botUin: botUin(),
@@ -1713,37 +1851,58 @@ function panelAuthed(req) {
 // 为什么需要：开机后 QQ 登录比 SnowLuma 慢，一次性注入窗口（25 秒）经常错过；
 // 手动从 launcher.bat 起 SnowLuma 时也不会触发注入。
 // 这里改成常驻看守：只要 SnowLuma 在、QQ 在跑、机器人不在线，就补一次注入。
-let injectRunning = false;
-let injectConfirmed = false;   // 第一次确认注入成功后就永久为 true，不再检查
+let injectRunning = false;       // 兼容旧标记：后台看守/注入尝试是否在跑
+let injectConfirmed = false;     // 第一次确认注入成功后就永久为 true，不再检查
+let injectWatchGen = 0;
+let injectWatch = { running: false, attempts: 0, lastDetail: '', lastAt: 0, startedAt: 0, reason: '' };
+
+/** 显式停止（stop:all / stop:snowluma）时调用：让看守循环尽快退出。 */
+function stopInjectWatch() {
+  injectWatchGen++;
+  injectRunning = false;
+  injectWatch.running = false;
+}
 
 /**
- * 一次性注入确认：只在需要时跑（面板启动 / 点了启动按钮）。
- * 每 2 秒试一次，**第一次成功后立即停止**，之后不再做任何检查。
- * 最多试 90 次（约 3 分钟）就放弃，避免无限轮询。
+ * 后台注入看守（2026-12-26 改）：
+ * - 一键启动只快速试一次，QQ 还没登录（要扫码）时不再死等 30 秒、也不挡桥接启动；
+ * - 只要 SnowLuma 在线、机器人还没确认注入，就按 1.5s→10s 退避继续补注入；
+ * - 扫码登录成功后下一次循环就自动接上（bootLog 记一行），成功后停止。
  */
-async function bootstrapInject(reason = '') {
-  if (injectConfirmed || injectRunning) return;
+function ensureInjectWatch(reason = '') {
+  if (injectConfirmed || injectWatch.running) return;
+  const myGen = ++injectWatchGen;
+  injectWatch = { running: true, attempts: 0, lastDetail: '', lastAt: 0, startedAt: Date.now(), reason };
   injectRunning = true;
-  try {
-    for (let i = 0; i < 90; i++) {
-      if (injectConfirmed) return;
-      const up = await probePort(5099);
-      if (!up) { await new Promise((r) => setTimeout(r, 2000)); continue; }
-      const h = await hookBotOnly();
-      if (h.ok) {
-        injectConfirmed = true;
-        console.log(`[inject] 已确认注入（${reason}）：${h.detail}`);
-        return;
+  void (async () => {
+    let waitMs = 1500;
+    try {
+      while (myGen === injectWatchGen && !injectConfirmed) {
+        if (await probePort(5099, '127.0.0.1', 400, true)) {
+          const h = await hookBotOnly().catch((e) => ({ ok: false, detail: String(e?.message ?? e) }));
+          if (myGen !== injectWatchGen) break;
+          injectWatch.attempts++;
+          injectWatch.lastAt = Date.now();
+          injectWatch.lastDetail = h.detail;
+          if (h.ok) {
+            injectConfirmed = true;
+            bootLog('注入（后台看守）：' + h.detail + '（第 ' + injectWatch.attempts + ' 次尝试，用时 ' + ((Date.now() - injectWatch.startedAt) / 1000).toFixed(1) + 's）');
+            break;
+          }
+        }
+        await new Promise((r) => setTimeout(r, waitMs));
+        waitMs = Math.min(Math.round(waitMs * 1.5), 10000);
       }
-      await new Promise((r) => setTimeout(r, 2000));
+    } catch (e) {
+      bootLog('注入看守异常：' + (e?.message ?? e));
+    } finally {
+      if (myGen === injectWatchGen) { injectWatch.running = false; injectRunning = false; }
     }
-    console.log(`[inject] 3 分钟内没确认成功（${reason}），不再自动重试`);
-  } catch (e) {
-    console.error('[inject] 失败:', e?.message ?? e);
-  } finally {
-    injectRunning = false;
-  }
+  })();
 }
+
+/** 兼容旧调用点（面板启动 3 秒后 / 启动 SnowLuma 时触发）：都转成后台看守，直到注入成功或被显式停止。 */
+function bootstrapInject(reason = '') { ensureInjectWatch(reason || 'bootstrap'); }
 
 // ── 开机自动就位（面板启动后按需拉起 SnowLuma / 桥接）──────────
 // 场景：电脑重启 → 先开 DSH → 登录 QQ → 打开面板。
@@ -2369,6 +2528,7 @@ const server = http.createServer(async (req, res) => {
           break;
         }
         case 'stop:snowluma': {
+          stopInjectWatch();
           const r = await stopSnowluma();
           const n = summarizeKills(r.out);
           out.detail = n ? `已停止 SnowLuma（结束 ${n} 个进程）` : 'SnowLuma 本来就没在跑';
@@ -2381,6 +2541,8 @@ const server = http.createServer(async (req, res) => {
           break;
         }
         case 'stop:all': {
+          stopInjectWatch();
+          resetTtsWarmup();
           const a = await stopBridge();
           const b = await stopSnowluma();
           const e = await stopLocalEmbed();
@@ -2416,15 +2578,15 @@ const server = http.createServer(async (req, res) => {
         case 'tts:enable': {
           if (!TTS_START_SCRIPT) { out.ok = false; out.detail = '未配置语音栈：在 panel.config.json 里设置 ttsStartScript'; break; }
           setTtsModelEnabled(true);
-          if (await probePort(TTS_PORT)) { out.detail = '语音模型已启用（服务已在跑）'; break; }
+          if (await probePort(TTS_PORT, '127.0.0.1', 400, true)) { ttsWarmupError = null; out.detail = '语音模型已启用（服务已在跑）'; break; }
           if (!fs.existsSync(TTS_START_SCRIPT)) { out.ok = false; out.detail = '已启用，但找不到 ' + TTS_START_SCRIPT; break; }
-          const r = await startHiddenBat(TTS_START_SCRIPT, path.dirname(TTS_START_SCRIPT));
-          out.ok = r.ok;
-          out.detail = r.ok ? '语音模型已启用，正在启动（加载模型约 10–30 秒）' : r.err;
+          ensureTtsWarmup('tts:enable');
+          out.detail = '语音模型已启用，正在后台加载（约 10–30 秒；文字聊天不受影响）';
           break;
         }
         case 'tts:disable': {
           setTtsModelEnabled(false);
+          resetTtsWarmup();
           const r = await stopTts();
           const n = summarizeKills(r.out);
           ttsHealthCache = { at: 0, data: null };

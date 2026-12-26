@@ -61,7 +61,9 @@
 | 超时 | 30 秒 | 超时降级纯文本 |
 | 输出 | 32 kHz 单声道 PCM16 wav | 峰值归一 0.92；尾部 45 ms 淡出 + 300 ms 静音 |
 
-公开仓库目前包含的是「发送已有音频」的模块（`src/voice-core.js`、`scripts/send-voice.mjs` 等）；本文描述的本地合成服务、`[语音:风格]` 标记解析（`say-marker.js` 一类）、风格参考目录与性能保护属于本机运行环境的实现记录，**未随本仓库发布代码**。参考音频、参考文本、试听 wav 与真实台词样本一律不上传。
+公开仓库目前包含的是「发送已有音频」的模块（`src/voice-core.js`、`scripts/send-voice.mjs` 等）以及一个可选的**后台加载等待** helper（`src/tts-warmup-wait.js`，见下）；本文描述的本地合成服务、`[语音:风格]` 标记解析（`say-marker.js` 一类）、风格参考目录与性能保护属于本机运行环境的实现记录，**未随本仓库发布代码**。参考音频、参考文本、试听 wav 与真实台词样本一律不上传。
+
+> **TTS 加载窗口（2026-12-26）**：面板「启动全部」把语音模型放后台加载时，会在 launcher 目录写 `tts-warmup.json`（`{startedAt, expiresAt, src}`，TTL 90 秒）。自建桥接在发 `/say` 前可以 `await waitForTtsWarmup({ file: '…/launcher/tts-warmup.json', ttsUrl })`（`src/tts-warmup-wait.js`）：标记有效时轮询同源 `/health`，直到 `guard.state==='loaded' && !busy && model_loaded!==false` 才返回 true；这样加载窗口内不会因 3211 还没监听而直接降级文字。标记被清（失败/停止）会再确认一次 `/health` 后退出；无标记/过期/超时都立即返回 false，按原逻辑继续。单测见 `scripts/test-tts-warmup-wait.mjs`（10 项，已入公开测试清单）。
 
 ---
 

@@ -21,7 +21,8 @@ const tests = [
   'test-wake-flood.mjs',
   'test-relations-bump.mjs',
   'test-v2-wait.mjs',
-  'test-hardening.mjs'
+  'test-hardening.mjs',
+  'test-tts-warmup-wait.mjs'
 ];
 let failed = 0;
 for (const t of tests) {

@@ -446,6 +446,20 @@ function renderTtsState(t) {
     if (truth) truth.textContent = '已关闭';
     set('tts-status', t.online ? '已关闭开关（服务进程仍在，点「关闭语音模型」可停止）' : '已关闭（一键启动不会启动它）', 'warn');
     set('tts-rss', '—'); set('tts-vram', '—'); set('tts-guard', '—'); set('tts-synth', '—');
+  } else if (!t.online && t.warming) {
+    // 一键启动把语音模型放后台加载：加载期间别显示「离线·未运行」，否则用户会以为没拉起来
+    if (dot) dot.className = 'dot warn';
+    if (truth) truth.textContent = '加载中';
+    set('tts-status', '正在后台加载模型…（文字聊天已可用，约 20 秒）', 'warn');
+    set('tts-rss', '—'); set('tts-vram', '—');
+    set('tts-guard', '—'); set('tts-synth', '—');
+  } else if (!t.online && t.warmupError) {
+    // 上一次后台加载失败/超时：把原因露出来并告诉用户怎么重试，别只显示「离线」
+    if (dot) dot.className = 'dot bad';
+    if (truth) truth.textContent = '启动失败';
+    set('tts-status', String(t.warmupError.note || '语音模型启动失败') + '（点「启用语音模型」重试）', 'bad');
+    set('tts-rss', '—'); set('tts-vram', '—');
+    set('tts-guard', '—'); set('tts-synth', '—');
   } else if (!t.online) {
     if (dot) dot.className = 'dot bad';
     if (truth) truth.textContent = '离线';

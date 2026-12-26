@@ -21,6 +21,7 @@
 | 12-26 | 语音收尾与咬字修复：presence 后处理链 + 45 ms 淡出 + 300 ms 静音收尾 | 本机运行环境（文档） |
 | 12-26 | 语音情绪参考库 v7：一套音色六种情绪参考，`[语音:风格]` 按上下文选，同进程按请求切换 | 本机运行环境（文档/方法） |
 | 12-26 | 设备要求与本机资源实测（显存约 2.9GB、TTS 目录 9.27GB；最低 6GB 显存 / 8GB 内存估算，8GB / 16GB 为实测推荐档） | 本机实测 + 估算（文档） |
+| 12-26 | 面板一键启动提速与加载窗口健壮性：并行启动 + 语音后台加载 + 注入看守 + 失败态 + 残留锁修复（冷启动 33.9s→6.4s） | 公开仓库已含（launcher）+ 桥接侧等待 helper（本机 桥接 集成未发布） |
 
 ---
 
@@ -120,6 +121,35 @@
 
 ---
 
+## 2026-12-26 · 面板一键启动提速与加载窗口健壮性
+
+> 适用：`launcher/server.mjs`、`launcher/index.html`（公开仓库已含）；`src/tts-warmup-wait.js` 为可选的桥接侧等待 helper（发送已有音频的公开桥接尚未内置 TTS 合成，故未接入调用点）。
+
+**原来的慢**：`startAll()` 按 QQ → SnowLuma → 注入 → kl → 向量服务 → 语音模型 → 桥接严格串行，语音模型冷启动 16~25 秒卡在中间；`probePort()` 的 500ms 轮询还会被 1.5 秒探测缓存吞掉。冷启动实测 **33.9 秒**。
+
+**第一轮：并行 + 语音后台加载**
+- 相互独立的服务并行拉起：QQ、SnowLuma、kl、向量服务、语音模型；只保留真正的前置依赖——注入要等 QQ 进程 + SnowLuma，桥接要等 kl + 向量服务。注入与桥接均不再等待 TTS 加载与 QQ 扫码。
+- `probePort(port, host, timeoutMs, fresh)`：新增 `fresh` 参数绕过 1.5s 缓存，等启动的轮询改 250ms。
+- 语音模型后台加载：`startAll` 立即返回，加载完成在 `.panel-boot.log` 记一行；`/api/state.tts.warming` 在加载期间为 true，面板状态卡显示「正在后台加载模型…（文字聊天已可用，约 20 秒）」。
+- `startAll` 单飞保护（并发调用复用同一次启动），并给 `/api/action` 结果加「核心链路 X 秒就绪」与阶段耗时日志。
+- 实测（同条件 A/B：stop:all + stop:kl，7 端口全关、QQ 保留，再 start:all）：旧版 **33.896s** → 新版 **6.405s**（约 5.3×，减少 81%）；热态 0.1~0.2s。
+
+**第二轮：把加载窗口和异常场景做扎实**
+- **加载窗口内不降级**：launcher 后台加载 TTS 时写 `launcher/tts-warmup.json`（TTL 90s）；`src/tts-warmup-wait.js` 的 `waitForTtsWarmup()` 轮询同源 `/health`，要求 `guard.state === 'loaded' && !busy && model_loaded !== false` 才返回；标记被清（失败或停止）时先补测一次 `/health` 再决定退出。调用方在发 `/say` 前 await 它，真正就绪后合成，避免加载窗口内失败降级成文字；合成仍失败才走原降级。
+  - 本机桥接 `synthesizeSayToLibrary()` 已接入；公开仓库因不含 TTS 合成调用，只带 helper 与 10 项单测（`scripts/test-tts-warmup-wait.mjs`，已加入 `run-public-tests.mjs`）。
+- **注入看守**：`startAll` 只快速试一次注入；未确认（如 QQ 还没登录要扫码）立即返回「注入：暂未确认（后台看守继续重试，QQ 登录/就绪后会自动注入）」，同时 `ensureInjectWatch()` 在 SnowLuma 在线时按 1.5s→10s 退避继续补注入，成功后 `.panel-boot.log` 记「注入（后台看守）」；`stop:all` / `stop:snowluma` 会 `stopInjectWatch()`。注入状态在 `/api/state.hook.watch`。
+  - 原先失败时 start:all 会等 15×2 秒且阻塞桥接；模拟实测（临时改名机器人 onebot 配置）：`start:all` **187ms** 返回、桥接仍健康，恢复后第 4 次尝试（7.2s）自动注入成功。
+- **TTS 失败可见**：加载失败/超时/找不到启动脚本时 `/api/state.tts.warmupError = {at, note}`、`warming=false`；面板红点「启动失败」+ 原因 + 「点『启用语音模型』重试」。`tts:enable` 改为走同一个 `ensureTtsWarmup()` 后台加载（重复点击复用同一 Promise）。
+- **SnowLuma 残留锁**：强杀 SnowLuma 时 `launcher.bat` 来不及删 `snowluma.lock`，120 秒内再启动会被 bat 误判「已在运行」直接退出（实测 SnowLuma 20s 起不来、`start:all` ok=false）。修复：`stopSnowluma()` 结束时删锁；`snowJob` 启动前若 5099/3000/3001 全空且锁 mtime 超过 10 秒，也清掉残留锁再起。
+- **真实浏览器验证**（Edge headless + puppeteer-core，对本机面板冷启动窗口）：t=12.4s 状态卡「正在后台加载模型…」/「加载中」/黄点；t=32.6s 自动变「在线 · 模型已加载」/绿点。同时真实 `waitForTtsWarmup` 等 16.8s 返回 true 后 `/say` HTTP 200；`start:all` 6.386s ok=true。
+- **单测/体检**：`test-tts-warmup-wait` 10/10；本机 `health-check` 43/43；`node --check` 全 0；记忆库/归类机检 0。
+
+**局限**（原样说明）
+- 注入看守用「认不出 QQ 号」模拟（临时改名 onebot 配置 + 重启面板），没有真的登出 QQ 扫码；真实扫码成功后走同一重试循环自动接上。
+- 没在 QQ 里真让机器人发语音（避免打扰聊天）；`/say 200` 是真实 wait 模块 + 真实服务直测；公开桥接未含 TTS 合成调用点，只发布 helper。
+- 60 秒超时 / 90 秒 TTL 到期由单测的短超时模拟；面板 5 秒轮询带来「加载中→在线」最多 ~5 秒的 UI 延迟。
+- 公开仓库只同步了 launcher 优化、等待 helper 与其单测、面板 UI 分支；本机的桥接 TTS 集成（`[语音:风格]`、`say-marker`、`say_server.py` 等）仍按原口径未发布。
+
 ## 未随本仓库发布的部分
 
 以下只存在于本机运行环境，公开仓库**没有**对应代码或文件：
@@ -129,6 +159,6 @@
 - 多情绪参考目录（`ref/emotions/catalog.json`）与本机调音脚本；参考角色原声、真实台词样本不上传。
 - 参考音频、参考文本、试听 wav 与任何私人设定。
 
-公开仓库当前与语音相关的代码只有**发送已有音频**这一套：`src/voice-core.js`、`src/send-voice-lib.js`、`scripts/send-voice.mjs` 及对应测试脚本。
+公开仓库当前与语音相关的代码是**发送已有音频**这一套（`src/voice-core.js`、`src/send-voice-lib.js`、`scripts/send-voice.mjs` 及对应测试脚本）以及可选的**后台加载等待** helper（`src/tts-warmup-wait.js`，见上节）；合成服务与标记解析仍未发布。
 
 > 2026-12-26 已同步：控制面板的界面与后端动作已随 `launcher/index.html`、`launcher/server.mjs`、`docs/demo/panel.html` 公开——语音模型卡、kl 启停按钮、`tts:enable` / `tts:disable` / `tts:reset`、`start:all` / `stop:all` 的语音联动。语音栈本身（TTS 服务）仍不在公开仓库；启动脚本路径在 `launcher/panel.config.json` 的 `ttsStartScript` 配置，默认空 = 未安装（面板显示离线）。
