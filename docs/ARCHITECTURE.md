@@ -1,103 +1,84 @@
-# 架构与分层
+# 架构、端口与文件分工
 
-这份文档回答三个问题：系统由哪几层组成、请求怎么流转、换一个 agent 宿主时要改什么。
+## 一条消息怎么走
 
-## 1. 分层
+1. 网关把 QQ 事件通过 WebSocket 交给 [bridge.js](../src/bridge.js)。桥接检查拒绝名单、白名单和工作模式，用 `private:账号` 或 `group:群号` 定位会话。
+2. 桥接决定是否唤醒，再通过 [DSH 客户端](../src/dsh-client.js)创建或复用会话。预设决定提示词和工具范围，模型由 DSH 调用。
+3. 普通聊天与二代仿真的发送方式不同。**二代仿真（`reserved2`）不会自动把模型的正文发到 QQ**。模型要读取未读消息，决定等待、沉默，或调用 `qq_send_message` 等工具。网关负责实际投递。
 
-| 层 | 组件 | 职责 | 换宿主时 |
-|---|---|---|---|
-| 接入层 | OneBot v11 网关（外部） | QQ 消息与事件 → HTTP / WebSocket | 不动 |
-| 编排层 | `src/bridge.js` + `src/mcp-*.js` + `src/*.js` | 回合、唤醒、限频、去重、记忆、日程、工具端点 | 不动 |
-| 推理层 | DeepSeek Harness（DSH） | 会话、模型调用、工具调度 | 换适配器 |
-| 预设层 | `plugins/qq-agent-presets/` | 提示词、工具守卫、按需加载、压缩配置 | 改提示词与工具名映射 |
-| 能力层 | `dsh-bili-eyes`、`dsh-junimo`、手机 ADB、`dsh-free-search` 等 | 具体工具 | 按同名工具替换或改映射 |
-| 人格层 | `roles/*.md` + 预设 persona 段 | 说话方式、边界、称呼 | 只改数据 |
-| 展示层 | `launcher/`、`public/` | 控制面板、3D 小屋、实时脑图、贴吧素材库 | 不动 |
+所以，“有模型输出”“有发送工具”“QQ 收到消息”是三种检查。遇到最后一步不通，先看[故障手册 D1](PITFALLS.md)。
 
-## 2. 一条消息的流转
+## 从哪里改
 
+| 任务 | 入口 | 注意事项 |
+| --- | --- | --- |
+| 接网关、指定模型、设置白名单 | [配置模板](../config.example.json) → 本机 `config.json` | 顶层 `agentPreset` 是普通聊天用的预设。二代仿真另读 `socialV2.agentPreset` |
+| 区分私聊与群聊 | [QQ 预设](../plugins/qq-agent-presets/presets/) · [模式控制台](../plugins/qq-mode-console/) | 维护环境用 `qq-chat-v2` 和 `qq-chat-v2-group`。模板未指定 `socialV2.agentPresetGroup`；需要分开时先注册群聊预设，再填这个字段，核对实际工具权限 |
+| 换角色 | [人格卡指南](PERSONA-GUIDE.md) · [解析器](../src/role-card.js) | 在本机 `roles/` 放 Markdown 卡片，选择角色后检查与预设的说话规则是否冲突 |
+| 调主动行为 | [唤醒规则](../src/wake-rules.js) · [自由时间与日记](FREE-TIME.md) | 主动开场、自由活动、写日记是不同的触发路径 |
+| 查记忆来源 | [识海](../src/memory-graph.js) · [衰减](../src/memory-decay.js) · [关系](../src/relations.js) | `data/` 保存业务数据，`state/` 保存运行状态与日志。压缩会话不等于清空长期记忆 |
+| 调整模型开销 | [模型链](../src/model-chain.js) · [轮换与预算](../src/session-reset.js) · [测算](TOKEN-COST.md) | 备用模型、轮换与预算要看实际配置，不能从模块存在推断已开启 |
+| 查看或管理 | [控制面板](../launcher/) · [静态页面](../public/) | 桥接提供 `/brain`、`/room/`、`/tbgjx`；面板是另一个进程 |
+| 找测试与历史版本 | [离线入口](../scripts/run-public-tests.mjs) · [归档目录](../archive/README.md) | `scripts/` 还包含会连接真实服务的运维脚本。旧路由和旧可视化在归档中，不是当前入口 |
+
+## 端口与启动条件
+
+| 服务 | 地址或端口 | 说明 |
+| --- | --- | --- |
+| OneBot v11 | 示例 HTTP 3000、WS 3001 | 维护环境使用 SnowLuma，管理页 5099；以实际网关为准 |
+| 桥接 | `127.0.0.1:3100` | 同一进程提供控制台与 MCP。控制台未指定令牌时自动生成到 `state/console-token` |
+| DSH | `dsh.baseUrl` | 模板端口 3080，维护环境用 53687。面板管理端口优先读 `DSH_KL_PORT`，其次读配置 URL 的端口，均无时回退 61591 |
+| [控制面板](../launcher/server.mjs) | `127.0.0.1:3210` | 打开本机页面后由服务设置 Cookie。脚本调用用 `x-panel-token`，与桥接令牌不同 |
+| [本地向量服务](../local-embed/server.mjs) | `127.0.0.1:9310` | 可选，首次加载需要获取模型 |
+| [语音合成服务](VOICE.md) | 维护环境 `127.0.0.1:3211` | 外部服务。公开版可以发已有音频，不能直接按文本合成 |
+
+手动冷启动时，先准备好 DSH 的模型与预设，按 **网关 → 桥接 → 机器人 DSH 实例** 启动。如果 DSH 已经开着，在桥接就绪后确认 QQ 工具已连接。不要为了补连而启动第二个同端口实例。
+
+### 面板能打开，不代表每个按钮都能用
+
+`npm run panel` 用系统 Node 启动面板。要管理本机进程，另在 `launcher/panel.config.json` 配置 `snowlumaDir`、`qqExe`、`panelPort` 和可选的 `ttsStartScript`。启动桥接的按钮还会找仓库根目录的 `start.bat`，部分核对动作会调用 `tools/node.exe`，两者均未随仓提供。没有配套文件时用 `npm start` 和命令行测试，不要用「启动全部」验证首次安装。
+
+维护环境中，「启动全部」并行拉起独立进程，语音在后台加载。「停止全部」会停止桥接、网关、向量和语音服务，不包含 kl。若 DSH 由外部启动器托管，保持[单一启停入口](MAINTENANCE.md)。
+
+### 启用向量召回
+
+在仓库根目录运行 `npm --prefix local-embed install`，再运行 `npm run embed`。等 `http://127.0.0.1:9310/health` 返回 `ready: true`，再核对桥接读取的 `memory.embedding`。下例是要合并到本机配置中的片段，不是完整配置：
+
+```json
+{
+  "memory": {
+    "embedding": {
+      "enabled": true,
+      "baseURL": "http://127.0.0.1:9310/v1",
+      "model": "Xenova/bge-small-zh-v1.5",
+      "dims": 512,
+      "batch": 10
+    }
+  }
+}
 ```
-QQ
- │  消息事件
- ▼
-OneBot 网关 ──HTTP/WS──▶ qq-bridge
-                          │ 1. 收到事件，写 socialV2 状态
-                          │ 2. 判断要不要叫醒（唤醒规则 / 限频 / 去重）
-                          │ 3. 向 DSH 发起回合（session/prompt）
-                          ▼
-                        DSH（kl 实例，qq-chat-v2 或 qq-chat-v2-group 预设）
-                          │ 模型调用工具：qq_get_unread、qq_send_message、memory_search…
-                          │ 这些工具都指向 http://127.0.0.1:3100/mcp/<name>
-                          ▼
-                        qq-bridge 的 MCP 端点（同一进程内）
-                          │ 工具结果回到模型
-                          ▼
-                        DSH 回合结束
-                          │
-                          ▼
-                        qq-bridge 把回复经 OneBot 发回 QQ
-```
 
-## 3. 进程与端口
+桥接还要求 `memory.embedding.apiKey` 或环境变量 `EMBEDDING_API_KEY` 非空，否则不会建索引。仓库里的本地服务不验证密钥，确认地址是本机后可用非敏感占位串，不要填云服务密钥。服务就绪只证明模型已加载，检索是否用到向量还要检查索引。
 
-| 进程 | 默认端口 | 说明 |
-|---|---|---|
-| qq-bridge | 3100 | 编排 + 8 个 MCP 端点（同一 Node 进程） |
-| 控制面板 | 3210 | `launcher/server.mjs` |
-| local-embed | 9310 | 本地向量检索（可选） |
-| DSH kl | 53687 | 机器人大脑（DSH 实例） |
-| OneBot 网关 | 3000 / 3001 / 5099 | 外部网关，不在本仓库 |
-| DSH web | 61590 | 人用的窗口，不是机器人实例 |
+## MCP 端点
 
-## 4. MCP 端点
+在机器人实例的 MCP 客户端按需添加 Streamable HTTP 服务。例如名称 `snowluma` 对应 `http://127.0.0.1:3100/mcp/snowluma`。其余服务替换最后一段，名称保持一致，方便预设按工具前缀筛选。只在可信的本机环境使用，不要公开转发管理端口。
 
-`src/mcp-http-host.js` 的 `ENDPOINTS` 把 8 个模块挂在同一个 HTTP 服务的 `/mcp/<name>` 下：
+| 服务名 | 实现 | 用途 |
+| --- | --- | --- |
+| snowluma | [QQ 工具](../src/mcp-snowluma-safe.js) | 消息、群聊、空间、表情和唤醒 |
+| snowluma-host | [宿主](../src/mcp-host-server.js) | 宿主侧辅助操作 |
+| web-search-safe | [搜索](../src/mcp-web-search-safe.js) | 搜索与网页抓取 |
+| diary | [日记](../src/mcp-diary.js) | 读写日记 |
+| gallery | [图库](../src/mcp-gallery.js) | 存取图片 |
+| memory | [记忆](../src/mcp-memory.js) | 识海、关系和知识 |
+| phone | [手机](../src/mcp-phone.js) | 依赖已授权的 ADB 设备 |
+| tbgjx | [贴吧素材](../src/mcp-tbgjx.js) | 管理语料 |
 
-| 端点 | 模块 | 工具面 |
-|---|---|---|
-| snowluma | `mcp-snowluma-safe.js` | 消息、群聊、空间、表情、唤醒、贴纸 |
-| snowluma-host | `mcp-host-server.js` | 宿主侧状态 |
-| web-search-safe | `mcp-web-search-safe.js` | 联网搜索、抓取 |
-| diary | `mcp-diary.js` | 日记 |
-| gallery | `mcp-gallery.js` | 图库 |
-| memory | `mcp-memory.js` | 识海、关系、知识 |
-| phone | `mcp-phone.js` | 手机 ADB |
-| tbgjx | `mcp-tbgjx.js` | 贴吧素材库 |
+[路由表](../src/mcp-http-host.js)列出桥接能提供的服务；[现场核对](VERIFICATION.md)记录部署端能列出的工具。两者都不能代替会话里的实际工具清单。直接用浏览器 GET 访问这些无状态端点会返回 405，应由 MCP 客户端执行 `tools/list`。
 
-同一个进程跑全部端点，省掉每个端点一个 node.exe 的启动时间与常驻内存；命名空间（`mcp__<name>__<tool>`）保持不变。
+[私聊工具裁剪](../plugins/qq-agent-presets/private-chat-tool-trim.mjs)默认隐藏 `junimo`、`bili`、`phone` 和 `senders`（四个旧发送工具）。例如 `qq_load_tools(groups=["bili"])` 只恢复已有工具，不会安装插件。会话重建或宿主重启后需重新加载。群聊使用[单独的筛选规则](../plugins/qq-agent-presets/group-tool-trim.mjs)。
 
-## 5. 关键机制
+## 换智能体宿主时
 
-- **回合**：桥接向 DSH 发起一轮对话，轮询状态直到结束，再把回复发回 QQ。
-- **唤醒**：群聊默认潜水；被 @、被点名、被提问或按概率唤醒。私聊直接进入回合。
-- **按需工具加载**：`private-chat-tool-trim.mjs` 用 `ctx.tools.restrict` 把 junimo / bili / phone 三组与 4 个旧发送工具从可见清单摘掉，`qq_load_tools` 恢复。
-- **压缩**：`compaction-basic` 在上下文达到阈值时把旧历史压成摘要；私聊配置 `thresholdRatio 0.2`、`retainTokens 40000`。
-- **跨天重置**：逻辑日以 05:00 为界，私聊会话跨天重建，主动检查重新排队。
-- **会话轮换**：`sessionRotateTokens` 默认 0（关闭）；群聊按 `sessionRotateTokensByKind.group` 轮换。
-- **模型链**：主模型 + 备用模型 + 价格表，失败自动降级。
-- **状态文件**：`state/*.json` 存会话、日程、唤醒、模型链；`data/` 存记忆、日记、图库。
-- **日记时间独立调度**：日记不占自由时间主题池与配额；`maybeDiaryWake()`（规则在 `src/diary-wake-schedule.js`）独立按 `diary.maxPerDay`（默认 5）与时段目标唤醒，状态写 `state/diary-wake.json`，与自由时间只共享 60 秒防撞冷却。详见 [FREE-TIME.md §9](FREE-TIME.md#9-日记时间独立调度)。
-
-## 6. 换一个 agent 宿主要改什么
-
-| 层 | 现状 | 迁移动作 |
-|---|---|---|
-| 桥接核心 | 纯 Node，不依赖 DSH 插件；对外是 MCP | 不用改 |
-| 推理宿主 | 通过 DSH Web API 发起会话 | 写一个适配层：创建会话、发消息、取回复、轮询状态 |
-| 预设 | `qq-chat-v2` / `qq-chat-v2-group` 的提示词与工具清单 | 把提示词迁过去，工具名按新宿主的命名空间改 |
-| 按需加载 | `ctx.tools.restrict` 是 DSH 的 API | 新宿主若没有等价能力，改为提示词约束或按需注册 |
-| 外部能力 | bili / junimo / phone / 搜索等 | 换成同名工具或改提示词里的工具名 |
-| 人格 | `roles/*.md` + persona 段 | 只改数据 |
-
-核心不绑定人格，也不绑定某个聊天插件。人格卡、预设提示词、工具分组都是数据或配置。换宿主时，日程、记忆、图库、日记这些数据不用动。
-
-## 7. 目录约定
-
-- `src/`：运行时代码，只有被入口引用或被动态加载的模块留在这里。
-- `plugins/`：随仓库分发的 DSH 插件（公开版只有 3 个）。
-- `public/`：浏览器端静态资源。
-- `scripts/`：运维与测试脚本；`run-public-tests.mjs` 是公开离线测试入口。
-- `docs/`：说明文档。
-- `archive/`：历史版本，不参与运行，保留供回滚与查阅。
-- `distribution/`：实例镜像。
-- `_tmp/`（不入库）：临时产物。
+网关和已保存的业务数据可以保留。先适配会话创建、回合提交、状态查询和发送结果，再迁移预设、工具命名与权限控制。新宿主若不支持动态裁剪，应在注册工具时限制权限，不要只靠提示词要求模型自律。

@@ -20,7 +20,7 @@
 
 - /room/（public/room）与 /brain（public/brain.html）是线上仍在用的页面，保留。
 - src/mcp-*.js 由 mcp-http-host.js 动态加载；src/knowledge.js 被体检脚本引用；public/room/garden-* 仍被 room/app.js 引用。
-- 公开离线测试入口 scripts/run-public-tests.mjs 及它列出的 16 个测试全部保留在 scripts/。
+- 公开离线测试入口 scripts/run-public-tests.mjs 及其清单中的测试保留在 scripts/，当前结果见[验证记录](../docs/VERIFICATION.md)。
 
 ## 回滚
 
