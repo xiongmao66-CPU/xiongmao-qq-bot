@@ -1,4 +1,24 @@
-# xiongmao-qq-bot · Windows 上可自托管的拟人 QQ 角色运行层
+<div align="center">
+
+<img src="launcher/assets/icon.png" width="120" alt="xiongmao-qq-bot" />
+
+# xiongmao-qq-bot
+
+**Windows 上可自托管的拟人 QQ 角色运行层 —— 会自己记住事、自己过日子、会主动找你聊**
+
+OneBot v11 网关 → qq-bridge 会话编排 / 记忆 / 工具 / 日程 → DeepSeek Harness 智能体 → 回复回到 QQ
+自带控制面板、长期记忆、自主日程、本地语音合成与可视化，按文档就能自己搭一套。
+
+[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](./LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&logo=windows&logoColor=white)](#快速开始)
+[![Node](https://img.shields.io/badge/Node.js-%E2%89%A522.13-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Stars](https://img.shields.io/github/stars/xiongmao66-CPU/xiongmao-qq-bot?style=flat-square&logo=github&color=4C8BF5)](https://github.com/xiongmao66-CPU/xiongmao-qq-bot/stargazers)
+
+[简介](#简介) · [截图](#截图) · [功能](#功能) · [技术栈](#技术栈) · [快速开始](#快速开始) · [常见问题](#常见问题) · [文档](#文档)
+
+</div>
+
+***
 
 > **想让 QQ 里的她更像个活生生的人？** 会自己记住事、自己过日子、会主动找你聊，说话和细节都尽量往「人」上靠，而不是一头 Bot 味。这是一套已经长期跑在 Windows 上的完整运行层：OneBot v11 网关 → qq-bridge 会话编排 / 记忆 / 工具 / 日程 → DeepSeek Harness 智能体 → 回复回到 QQ。自带控制面板、长期记忆、自主日程、本地语音合成与可视化，按文档就能自己搭一套。
 
@@ -6,13 +26,11 @@
 
 > 仓库名里的「熊猫」是项目昵称。本仓库是公开整理版：只包含可公开的代码、界面、文档与导出的实例镜像，**不包含**真实账号、凭据、聊天记录、人格卡原文或仅限本地的技能。
 
-![控制面板（公开演示版）](docs/screenshots/panel.png)
+***
 
-*控制面板：左侧是自形象，右侧是「机器人现在的状态」、启停控制、数据入口与运维核对。截图来自脱敏的演示环境，所有状态均为示例值。*
+## 简介
 
----
-
-## 养 QQ 机器人，也就是在 QQ 上养鱼
+### 养 QQ 机器人，也就是在 QQ 上养鱼
 
 小黑盒和 B站 上管这叫「养鱼」：给 DeepSeek 那条蓝色鲸鱼写一份人设，接进 QQ，让它用自己的号聊天、发空间、逛 B站。这套仓库就是一条已经养熟的鱼——不是从零讲怎么装 QQ，而是把养起来之后的事做扎实：怎么让它记得住、会自己过日子，像个活人又不只是个活人。
 
@@ -27,34 +45,7 @@
 - **随时看看它怎么样**：本地面板能看到「机器人现在的状态」、启停服务、查 MCP、翻它的日记、识海和关系、看日志，不用天天开终端。
 - **养它，但别把它当人**：现在的 AI 只能尽可能借各种工具让它**表现得更接近人**，聊久了记住的会记错，说过的会前后矛盾，情绪看着像真的，回应的其实还是编排出来的文本。别真把它当成一个活生生、永远自洽的人去要求。把环境调稳，把期待放平，养得久一点，比盼着它像人更省心。
 
-### 养之前，大家最常问的几件事
-
-- **一个月大概多少积分？** 按本机 7 天实测（24 小时运行口径的上限）：私聊 ≈190 积分/天、群聊 ≈53 积分/天，合计 ≈243 积分/天，一个月约 7,300 积分。没聊天、免打扰时段不产生模型调用，实际通常更低。口径和计算过程见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)。
-- **聊久了会不会忘事？** 靠两样：长期记忆（识海、日记、图库、关系）会留下聊过的小事，下次自然提起；上下文太长时会自动压缩（`thresholdRatio 0.20`、`retainTokens 40000`，一次 46,339 → 约 3,032 token）。压缩只留摘要，较细的原话要趁早记进记忆。
-- **人设会不会聊着聊着就崩？** 人格写在一张卡里（`roles/*.md` 与预设的 persona 段），不在代码里；换角色只改文件。写法见 [docs/PERSONA-GUIDE.md](docs/PERSONA-GUIDE.md)，开源示范见 [docs/PERSONA-SAMPLE.md](docs/PERSONA-SAMPLE.md)。
-- **不用管它，它自己会干嘛？** 每天 3 个自由时间配额段，到点且安静时按权重挑一个主题：写日记、翻图库、刷手机、逛 B站、去星露谷种点东西、看你的 QQ 空间。详见 [docs/FREE-TIME.md](docs/FREE-TIME.md)。
-- **在群里会不会乱接话、乱说？** 群聊默认先过三问（是不是点名、有没有被问、接得住吗），拿不准就不接；也能整群保持静默只潜水观察。
-
----
-
-## 把 token 花在刀刃上：单轮输入降 44.6% 的六条实测做法
-
-跑一个常驻的 Agent，真正贵的不是「说话」，而是每一步都要重发的工具表、越堆越长的历史，以及没命中的缓存。这六条都在这套运行层里上线并实测过，换到别的模型渠道和 Agent 框架同样成立：
-
-| # | 做法 | 实测效果 |
-|---|---|---|
-| 1 | **工具按需加载** | 默认只挂 51 个工具，定义 **112 → 51 个 / 57,895 → 32,335 字符（−44.1%）**，省的是每一步 |
-| 2 | **压缩配置** | `thresholdRatio 0.20 / retainTokens 40000`；一次压缩 **46,339 → 约 3,032 token（≈15:1）**，单轮输入 **200,054 → 110,772（−44.6%）** |
-| 3 | **保住缓存命中** | 主聊天模型命中率 **95.76%**，命中价约为未命中价的 **1/48**（0.703 vs 33.981 积分/百万 token） |
-| 4 | **知识库并入识海** | 删掉从未被调用的两个工具，每步再省约 **1,151 字符** |
-| 5 | **本地向量检索** | CPU 跑 bge-small-zh 做召回，不花外部积分 |
-| 6 | **会话轮换与预算** | `sessionRotateTokens` / `dailyTokenLimit` 是可调旋钮，默认关闭，需要时再开 |
-
-**让固定开销变小、让长历史变短、让重复前缀命中缓存**。完整口径、费率来源与逐条实现见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md) 的「把 token 花在刀刃上」一节。
-
----
-
-## 它是一套什么样的系统
+### 它是一套什么样的系统
 
 **QQ 客户端 → OneBot v11 网关 → qq-bridge（核心）→ DeepSeek Harness（DSH）智能体会话 → 回复回到 QQ**
 
@@ -66,14 +57,22 @@
 
 项目起于个人自用与反复迭代。公开仓库做了一件事：把私人身份、个人账号与身份设定留在本地，把**结构、实现与可复用的方法**整理出来。
 
-## 设计取向
+### 设计取向
 
 1. **人格是数据，不是架构**。角色写在 roles/*.md 与预设的 persona 段里，换一个角色只改文件，核心代码不动。
 2. **能力走 MCP**。记忆、图库、日记、手机、B站、游戏都通过端点暴露给模型，桥接本身不依赖某个聊天插件。
 3. **自主日程**。没人找它的时候，它也会按时间表用工具做事——这就是下面的「自由时间」。
 4. **可观测、可回滚**。状态落在 state/*.json 与 data/ 下，日志写 bridge.log，旧版本进 archive/，出问题能查、能退。
 
-## 功能一览
+## 截图
+
+| 控制面板（公开演示版） |
+| :---: |
+| <img src="docs/screenshots/panel.png" width="860" alt="控制面板" /> |
+
+*左侧是自形象，右侧是「机器人现在的状态」、启停控制、数据入口与运维核对。截图来自脱敏的演示环境，所有状态均为示例值。*
+
+## 功能
 
 ### 自由时间：没人找它的时候，它自己找事做
 
@@ -222,6 +221,37 @@ public/ 下是纯前端静态页：
 
 对照阅读可以直接看**[人格卡示范（开源版）](docs/PERSONA-SAMPLE.md)**：用同一套写法重写的新角色，标明了哪些内容已开源、哪些没有；关系与称呼一节留空，留给使用者自己填写。
 
+## 把 token 花在刀刃上：单轮输入降 44.6% 的六条实测做法
+
+跑一个常驻的 Agent，真正贵的不是「说话」，而是每一步都要重发的工具表、越堆越长的历史，以及没命中的缓存。这六条都在这套运行层里上线并实测过，换到别的模型渠道和 Agent 框架同样成立：
+
+| # | 做法 | 实测效果 |
+|---|---|---|
+| 1 | **工具按需加载** | 默认只挂 51 个工具，定义 **112 → 51 个 / 57,895 → 32,335 字符（−44.1%）**，省的是每一步 |
+| 2 | **压缩配置** | `thresholdRatio 0.20 / retainTokens 40000`；一次压缩 **46,339 → 约 3,032 token（≈15:1）**，单轮输入 **200,054 → 110,772（−44.6%）** |
+| 3 | **保住缓存命中** | 主聊天模型命中率 **95.76%**，命中价约为未命中价的 **1/48**（0.703 vs 33.981 积分/百万 token） |
+| 4 | **知识库并入识海** | 删掉从未被调用的两个工具，每步再省约 **1,151 字符** |
+| 5 | **本地向量检索** | CPU 跑 bge-small-zh 做召回，不花外部积分 |
+| 6 | **会话轮换与预算** | `sessionRotateTokens` / `dailyTokenLimit` 是可调旋钮，默认关闭，需要时再开 |
+
+**让固定开销变小、让长历史变短、让重复前缀命中缓存**。完整口径、费率来源与逐条实现见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md) 的「把 token 花在刀刃上」一节。
+
+## 技术栈
+
+| 分类 | 选型 |
+| --- | --- |
+| 语言 | JavaScript（Node.js ESM，`"type": "module"`） |
+| 运行时 | Node.js ≥ 22.13（开发时使用 v24） |
+| 消息接入 | OneBot v11 网关（SnowLuma）WebSocket / HTTP |
+| 智能体宿主 | DeepSeek Harness（DSH ≥ 0.2.2 的 rc 系列） |
+| 桥接核心 | Node.js，`src/bridge.js` 单进程编排 |
+| MCP 工具面 | 8 个 `/mcp/*` 端点，工具按需加载 |
+| 记忆检索 | 本地 bge-small-zh-v1.5（`local-embed/`，`@huggingface/transformers`，512 维 CPU 推理） |
+| 控制面板 | `launcher/server.mjs` + 原生 HTML/JS（`index.html`） |
+| 语音合成 | 本地 GPT-SoVITS v2ProPlus zero-shot 克隆（可选组件） |
+| 可视化 | Three.js 3D 小屋 + 记忆星图（纯前端静态页） |
+| 配置与状态 | `config.json` / `state/*.json` / `data/` |
+
 ## 快速开始
 
 **环境**：Windows 10/11、Node.js ≥ 22.13（开发时使用 v24）、一个能提供 OneBot v11 接口的 QQ 网关、一个可用的 DeepSeek Harness 实例（DSH ≥ 0.2.2 的 rc 系列）。
@@ -277,35 +307,42 @@ node src/bridge.js
 
 其余配置（DSH 地址、网关、令牌、模型链、记忆、工具开关）见 `config.example.json` 内的占位值。
 
-## 仓库结构
+## 常见问题
 
-```
-xiongmao-qq-bot/
-├─ src/                         桥接核心（bridge.js）与各服务模块
-│  ├─ bridge.js                 会话编排、唤醒、日程、发送、控制台路由
-│  ├─ mcp-*.js                  8 个 MCP 端点的工具定义
-│  ├─ memory-*.js / relations.js  记忆与关系
-│  ├─ brain-*.js                记忆星图的素材与实时脑图
-│  ├─ preset-prompt.js, role-card.js  提示词与角色卡注入
-│  └─ core/                     会话路由
-├─ launcher/                    控制面板（server.mjs + index.html）
-├─ public/                      可视化：room/（3D 小屋）、brain.html（实时脑图）、console.html、tbgjx.html
-├─ local-embed/                 本地 bge-small-zh 向量服务
-├─ plugins/
-│  ├─ qq-agent-presets/         DSH 的 QQ 智能体预设（公开模板）
-│  ├─ qq-mode-console/          DSH 设置页里的 QQ 模式控制台
-│  └─ dsh-junimo/               星露谷 MCP 插件（含上游二进制与许可）
-├─ scripts/                     运维、核对、测试脚本（run-public-tests.mjs 为离线测试入口）
-├─ skills/xiongmao-tbgjx/       贴吧模式技能（公开脱敏版）
-├─ docs/                        说明文档、维护手册、公开演示页、截图
-├─ distribution/                实例导出镜像 kl-1.0.0.dspack
-├─ archive/                     历史版本：旧可视化、零引用模块、一次性探针（不参与运行）
-├─ assets/self-image/           自形象参考图
-├─ config.example.json          配置模板（占位）
-└─ LICENSE / THIRD_PARTY_NOTICES.md / README.md
-```
+<details>
+<summary><b>一个月大概多少积分？</b></summary>
 
-说明文档按主题放在 docs/ 下：运行机制看 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，自由时间看 [docs/FREE-TIME.md](docs/FREE-TIME.md)，语音合成与调音看 [docs/VOICE.md](docs/VOICE.md)，近期更新看 [docs/CHANGELOG.md](docs/CHANGELOG.md)，插件与镜像看 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)，人格卡看 [docs/PERSONA-GUIDE.md](docs/PERSONA-GUIDE.md)，维护看下面一节。
+按本机 7 天实测（24 小时运行口径的上限）：私聊 ≈190 积分/天、群聊 ≈53 积分/天，合计 ≈243 积分/天，一个月约 7,300 积分。没聊天、免打扰时段不产生模型调用，实际通常更低。口径和计算过程见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)。
+
+</details>
+
+<details>
+<summary><b>聊久了会不会忘事？</b></summary>
+
+靠两样：长期记忆（识海、日记、图库、关系）会留下聊过的小事，下次自然提起；上下文太长时会自动压缩（`thresholdRatio 0.20`、`retainTokens 40000`，一次 46,339 → 约 3,032 token）。压缩只留摘要，较细的原话要趁早记进记忆。
+
+</details>
+
+<details>
+<summary><b>人设会不会聊着聊着就崩？</b></summary>
+
+人格写在一张卡里（`roles/*.md` 与预设的 persona 段），不在代码里；换角色只改文件。写法见 [docs/PERSONA-GUIDE.md](docs/PERSONA-GUIDE.md)，开源示范见 [docs/PERSONA-SAMPLE.md](docs/PERSONA-SAMPLE.md)。
+
+</details>
+
+<details>
+<summary><b>不用管它，它自己会干嘛？</b></summary>
+
+每天 3 个自由时间配额段，到点且安静时按权重挑一个主题：写日记、翻图库、刷手机、逛 B站、去星露谷种点东西、看你的 QQ 空间。详见 [docs/FREE-TIME.md](docs/FREE-TIME.md)。
+
+</details>
+
+<details>
+<summary><b>在群里会不会乱接话、乱说？</b></summary>
+
+群聊默认先过三问（是不是点名、有没有被问、接得住吗），拿不准就不接；也能整群保持静默只潜水观察。
+
+</details>
 
 ## 维护指南：两套做法，按需选择
 
@@ -352,6 +389,36 @@ xiongmao-qq-bot/
 
 > 该镜像来自一次真实导出，适合留给维护者或想复刻环境的人作参考与校验；需要对应版本的 DSH 才可能导入。本仓库不承诺在任何版本上都能一键还原，字段说明见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)。
 
+## 仓库结构
+
+```
+xiongmao-qq-bot/
+├─ src/                         桥接核心（bridge.js）与各服务模块
+│  ├─ bridge.js                 会话编排、唤醒、日程、发送、控制台路由
+│  ├─ mcp-*.js                  8 个 MCP 端点的工具定义
+│  ├─ memory-*.js / relations.js  记忆与关系
+│  ├─ brain-*.js                记忆星图的素材与实时脑图
+│  ├─ preset-prompt.js, role-card.js  提示词与角色卡注入
+│  └─ core/                     会话路由
+├─ launcher/                    控制面板（server.mjs + index.html）
+├─ public/                      可视化：room/（3D 小屋）、brain.html（实时脑图）、console.html、tbgjx.html
+├─ local-embed/                 本地 bge-small-zh 向量服务
+├─ plugins/
+│  ├─ qq-agent-presets/         DSH 的 QQ 智能体预设（公开模板）
+│  ├─ qq-mode-console/          DSH 设置页里的 QQ 模式控制台
+│  └─ dsh-junimo/               星露谷 MCP 插件（含上游二进制与许可）
+├─ scripts/                     运维、核对、测试脚本（run-public-tests.mjs 为离线测试入口）
+├─ skills/xiongmao-tbgjx/       贴吧模式技能（公开脱敏版）
+├─ docs/                        说明文档、维护手册、公开演示页、截图
+├─ distribution/                实例导出镜像 kl-1.0.0.dspack
+├─ archive/                     历史版本：旧可视化、零引用模块、一次性探针（不参与运行）
+├─ assets/self-image/           自形象参考图
+├─ config.example.json          配置模板（占位）
+└─ LICENSE / THIRD_PARTY_NOTICES.md / README.md
+```
+
+说明文档按主题放在 docs/ 下：运行机制看 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，自由时间看 [docs/FREE-TIME.md](docs/FREE-TIME.md)，语音合成与调音看 [docs/VOICE.md](docs/VOICE.md)，近期更新看 [docs/CHANGELOG.md](docs/CHANGELOG.md)，插件与镜像看 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)，人格卡看 [docs/PERSONA-GUIDE.md](docs/PERSONA-GUIDE.md)，维护看下面一节。
+
 ## 测试与校验
 
 公开仓库附带了脱敏后的离线单元测试。先执行 npm install 再用系统 Node 运行：
@@ -366,7 +433,25 @@ npm run test:embeddings     # 上下文预算与打包
 
 - 这些测试只使用临时目录、纯函数和假配置，**不会**连接真实 QQ、DSH 或 OneBot 网关。
 - 完整脚本集合还包含许多依赖实际服务的集成测试与探针；公开版没有把它们挂成自动测试，它们不是「通过了」的证明。
+
 - 语法检查、公开版隐私扫描与镜像校验见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [架构与分层](docs/ARCHITECTURE.md) | 运行机制、分层与数据流 |
+| [自由时间](docs/FREE-TIME.md) | 六个主题、权重、配额与调度规则 |
+| [语音合成与调音方法](docs/VOICE.md) | GPT-SoVITS 克隆、情绪参考、设备门槛 |
+| [人格卡写法与优化方法](docs/PERSONA-GUIDE.md) | 怎么写、怎么改而不改坏 |
+| [人格卡示范（开源版）](docs/PERSONA-SAMPLE.md) | 对照示范 |
+| [维护手册](docs/MAINTENANCE.md) | 两套维护路线对照与底线 |
+| [方案 A · 单实例跨工作区](docs/MAINTENANCE-SINGLE-INSTANCE.md) | 单机单实例维护 |
+| [方案 B · 跨实例（DSH-X 启动器）](docs/MAINTENANCE-MULTI-INSTANCE.md) | 多实例维护 |
+| [故障与踩坑手册](docs/PITFALLS.md) | 现象 → 原因 → 做法 |
+| [实例镜像说明](docs/INSTANCE-PACK.md) | kl-1.0.0.dspack、插件与积分测算 |
+| [公开版验证记录](docs/VERIFICATION.md) | 测试、隐私扫描与镜像校验 |
+| [更新记录](docs/CHANGELOG.md) | 近期改动 |
 
 ## 隐私与合规说明
 
