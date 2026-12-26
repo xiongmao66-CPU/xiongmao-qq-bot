@@ -326,7 +326,7 @@ xiongmao-qq-bot/
 | dsh-plugin-wallpaper-engine | DSH Web 界面的壁纸与主题 |
 | dsh-workspace-reconciler | 按会话 cwd 对账工作区 |
 
-其中 **WorkBuddy 插件（dsh-connect-workbuddy）本身就是那层「反代」**：它把本机登录的 WorkBuddy 模型接进 DSH 的模型选择器，同时在本进程内跑一个 OpenAI 兼容的本地 shim，按上游目录读取每个模型的积分倍率、维护账号池，优先挑倍率最低、快到期的渠道。它是让 QQ 机器人每天聊天把成本压到最低、甚至接近免费的基础——配合前面的缓存命中、工具按需加载和压缩，日常聊天可以尽量走低倍率/免费档，而不是每条都烧高价模型。这套做法不绑定 WorkBuddy——把同一套「本地 shim + 账号池 + 倍率」的思路换到别的 provider 一样成立。具体机制、一天积分消耗的测算和省 token 的做法，见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)。
+其中 **WorkBuddy 插件（dsh-connect-workbuddy）是让 QQ 机器人每天聊天省钱最大化甚至免费的基础**：它把本机登录的 WorkBuddy 模型接进 DSH 的模型选择器，同时在本进程内跑一个 OpenAI 兼容的本地 shim，按上游目录读取每个模型的积分倍率、维护账号池。这套做法不绑定 WorkBuddy——把同一套「本地 shim + 账号池 + 倍率」的思路换到别的 provider 一样成立。具体机制、一天积分消耗的测算和省 token 的做法，见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)。
 
 > 该镜像来自一次真实导出，适合留给维护者或想复刻环境的人作参考与校验；需要对应版本的 DSH 才可能导入。本仓库不承诺在任何版本上都能一键还原，字段说明见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md)。
 
