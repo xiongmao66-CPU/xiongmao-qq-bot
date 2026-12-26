@@ -23,7 +23,7 @@ server.tool(
   'memory_remember',
   '往你的长期记忆里记一条事实/偏好/约定（不是流水账，也不是聊天记录）。只记以后真的用得上的：他喜欢什么、讨厌什么、答应过什么、发生过什么改不了的事。一句一条，≤200 字；能归到 core/important/normal 就选，拿不准用 normal。',
   {
-    text: z.string().min(1).max(200).describe('一条事实，一句话说清楚，比如「熊猫讨厌被叫大肥鱼时会闷一会儿」'),
+    text: z.string().min(1).max(200).describe('一条事实，简短写清，比如「熊猫讨厌被叫大肥鱼时会闷一会儿」'),
     level: z.enum(['core', 'important', 'normal']).optional().describe('core=永远记得的身份级事实；important=重要偏好/约定；normal=普通小事（默认）'),
     tags: z.array(z.string()).max(8).optional().describe('几个短标签，方便以后串起来，比如 ["熊猫","称呼","雷点"]'),
     raw: z.string().max(80).optional().describe('可选：当时的原话摘要，方便以后对得上'),

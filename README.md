@@ -31,13 +31,13 @@
 | 5 | **本地向量检索** | CPU 跑 bge-small-zh 做召回，不花外部积分 |
 | 6 | **会话轮换与预算** | `sessionRotateTokens` / `dailyTokenLimit` 是可调旋钮，默认关闭，需要时再开 |
 
-一句话：**让固定开销变小、让长历史变短、让重复前缀命中缓存**。完整口径、费率来源与逐条实现见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md) 的「把 token 花在刀刃上」一节。
+要点：**让固定开销变小、让长历史变短、让重复前缀命中缓存**。完整口径、费率来源与逐条实现见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md) 的「把 token 花在刀刃上」一节。
 
 ---
 
 ## 它是一套什么样的系统
 
-一句话说清分工：
+链路：
 
 **QQ 客户端 → OneBot v11 网关 → qq-bridge（核心）→ DeepSeek Harness（DSH）智能体会话 → 回复回到 QQ**
 
@@ -304,7 +304,7 @@ xiongmao-qq-bot/
 
 镜像声明的 12 个 bundles 里，除了 DSH 自带的 `@deepseek-ai/dsh-base` 与 `@deepseek-ai/dsh-web-app`，其余 10 个是这套机器人真正在用的插件。每个插件做什么、对应哪个功能，见 [docs/INSTANCE-PACK.md](docs/INSTANCE-PACK.md) 的「当前用到的插件」：
 
-| 插件 | 一句话 |
+| 插件 | 用途 |
 |---|---|
 | qq-agent-presets | QQ 智能体预设、工具守卫、按需加载器、压缩配置 |
 | qq-mode-console | DSH 设置页里切换桥接工作模式 |
