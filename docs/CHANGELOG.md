@@ -80,7 +80,8 @@
 
 - `say_server.py` / `tts_guard.py` / `performance.json` 等本地 TTS 服务与保护实现。
 - 桥接的 `[语音]` 标记解析、`socialV2.voice.say` 配置段与语音模型开关。
-- 面板的语音模型卡、kl 启停按钮与相关后端动作（公开版面板仍是脱敏旧版，仅底层 `stop:kl` / `start:kl` 动作已存在于 `launcher/server.mjs`）。
 - 参考音频、参考文本、试听 wav 与任何私人设定。
 
 公开仓库当前与语音相关的代码只有**发送已有音频**这一套：`src/voice-core.js`、`src/send-voice-lib.js`、`scripts/send-voice.mjs` 及对应测试脚本。
+
+> 2026-12-26 已同步：控制面板的界面与后端动作已随 `launcher/index.html`、`launcher/server.mjs`、`docs/demo/panel.html` 公开——语音模型卡、kl 启停按钮、`tts:enable` / `tts:disable` / `tts:reset`、`start:all` / `stop:all` 的语音联动。语音栈本身（TTS 服务）仍不在公开仓库；启动脚本路径在 `launcher/panel.config.json` 的 `ttsStartScript` 配置，默认空 = 未安装（面板显示离线）。

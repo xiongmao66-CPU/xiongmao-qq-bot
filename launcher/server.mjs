@@ -23,14 +23,16 @@ const PANEL_CFG = (() => {
   const defaults = {
     snowlumaDir: 'C:/OneBot/gateway',
     qqExe: 'C:/OneBot/QQ.exe',
-    panelPort: Number(process.env.PANEL_PORT || 3210)
+    panelPort: Number(process.env.PANEL_PORT || 3210),
+    ttsStartScript: ''
   };
   try {
     const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'panel.config.json'), 'utf8').replace(/^\uFEFF/, ''));
     return {
       snowlumaDir: String(j.snowlumaDir || defaults.snowlumaDir).replace(/\\\\/g, '/'),
       qqExe: String(j.qqExe || defaults.qqExe).replace(/\\\\/g, '/'),
-      panelPort: Number(j.panelPort || defaults.panelPort) || defaults.panelPort
+      panelPort: Number(j.panelPort || defaults.panelPort) || defaults.panelPort,
+      ttsStartScript: String(j.ttsStartScript || defaults.ttsStartScript).replace(/\\\\/g, '/')
     };
   } catch {
     return defaults;
@@ -1086,6 +1088,80 @@ function startHiddenBat(batPath, workDir) {
 const LOCAL_EMBED_DIR = path.join(BRIDGE, 'local-embed');
 const LOCAL_EMBED_PORT = Number(process.env.LOCAL_EMBED_PORT) || 9310;
 
+// ── 本地 GPT-SoVITS 语音合成服务（3211）：面板状态卡 / 开关 / 恢复 ───────────
+// 只读探 /health（1.5 秒超时）；服务离线时返回 online:false，不拖慢面板。
+// 语音栈是可选组件：路径在 panel.config.json 的 ttsStartScript 里配置（默认空 = 没装）。
+const TTS_PORT = Number(process.env.TTS_PORT) || 3211;
+const TTS_BASE = 'http://127.0.0.1:' + TTS_PORT;
+const TTS_START_SCRIPT = String(PANEL_CFG.ttsStartScript || '').replace(/\\\\/g, '/');
+// 语音模型启用开关（面板持久化）：一键启动只在 enabled!=false 时拉起。
+// 单独关闭 = enabled=false + 立即停进程；启用 = enabled=true + 立即拉起；停止全部不改变启用开关。
+const TTS_TOGGLE_FILE = path.join(ROOT, 'tts-model.json');
+let ttsHealthCache = { at: 0, data: null };
+
+function ttsModelEnabled() {
+  try {
+    const j = JSON.parse(fs.readFileSync(TTS_TOGGLE_FILE, 'utf8').replace(/^\uFEFF/, ''));
+    return j.enabled !== false;
+  } catch { return true; }   // 文件不存在 = 默认启用
+}
+function setTtsModelEnabled(on) {
+  try {
+    fs.writeFileSync(TTS_TOGGLE_FILE, JSON.stringify({ enabled: on === true, at: Date.now() }, null, 2) + '\n', 'utf8');
+  } catch (e) { /* 写失败不应让动作崩溃；下面状态读回仍是旧值 */ }
+}
+
+async function ttsHealth(force = false) {
+  if (!force && ttsHealthCache.data && Date.now() - ttsHealthCache.at < 1500) return ttsHealthCache.data;
+  let data;
+  try {
+    const r = await fetch(TTS_BASE + '/health', { signal: AbortSignal.timeout(1500) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j && j.guard) data = { online: true, ...j };
+    else data = { online: r.ok, error: j?.detail || j?.error || ('HTTP ' + r.status) };
+  } catch (e) {
+    data = { online: false, error: String(e?.message || e) };
+  }
+  data.at = Date.now();
+  ttsHealthCache = { at: Date.now(), data };
+  return data;
+}
+
+// 实际合成请求参数来自桥接 config.json 的 socialV2.voice.say（只读展示）
+function ttsRequestConfig() {
+  try {
+    const c = JSON.parse(fs.readFileSync(path.join(BRIDGE, 'config.json'), 'utf8').replace(/^\uFEFF/, ''));
+    const v = c?.socialV2?.voice || {}; const s = v.say || {};
+    return {
+      bridgeVoiceEnabled: v.enabled === true && s.enabled === true,
+      ownerPrivateOnly: s.ownerPrivateOnly !== false,
+      temperature: Number(s.temperature) || null,
+      speed: Number(s.speed) || null,
+      maxChars: Number(s.maxChars) || null,
+      timeoutMs: Number(s.timeoutMs) || null,
+    };
+  } catch { return null; }
+}
+
+async function ttsState() {
+  const h = await ttsHealth();
+  // 公开版只透出面板要用的状态字段：参考音频绝对路径、参考文本、输出目录都只留在本机，
+  // 不随 /api/state 发给页面（面板的语音模型卡只用 online / guard / 开关这些）。
+  const { ref_audio, ref_text, output_dir, gpu, ...safe } = h;
+  return { ...safe, voiceModelEnabled: ttsModelEnabled(), request: ttsRequestConfig() };
+}
+
+/** 停语音合成：只按端口的监听者与命令行带 say_server.py 的 python 定位，不碰别的 python。 */
+function stopTts() {
+  const script = [
+    "$pids = @()",
+    "Get-NetTCPConnection -State Listen -LocalPort " + TTS_PORT + " -ErrorAction SilentlyContinue | ForEach-Object { $pids += $_.OwningProcess }",
+    "Get-CimInstance Win32_Process -Filter \"Name='python.exe' OR Name='pythonw.exe'\" | Where-Object { $_.CommandLine -like '*say_server.py*' } | ForEach-Object { $pids += $_.ProcessId }",
+    "$pids | Sort-Object -Unique | Where-Object { $_ -and $_ -ne $PID } | ForEach-Object { try { Stop-Process -Id $_ -Force -ErrorAction Stop; \"killed $_\" } catch { \"skip $_\" } }",
+  ].join(';\n');
+  return ps(script, 15000);
+}
+
 /** 停本地 embedding：占着端口的 node(server.mjs) + 守护它的 cmd(local-embed\start.bat) 一起收掉。
  *  只杀 node 不行 —— start.bat 是 :loop 守护，3 秒后会把服务重新拉起来。
  *  2026-12-14 实测坑：那个 node 的命令行只有 "server.mjs"（cwd 才是 local-embed），
@@ -1168,6 +1244,16 @@ async function startAll() {
       // 首次要加载 onnx 模型，给足 60 秒（实测冷启动约 3~10 秒）
       notes.push(await waitPort(LOCAL_EMBED_PORT, 60000) ? '向量服务：已就绪' : '向量服务：等了 60 秒还没起来（看 local-embed/service.log）');
     }
+  }
+
+  // 3.7) 本地语音合成（可选组件）：跟随面板「语音模型」启用开关
+  if (!TTS_START_SCRIPT) notes.push('语音模型：未配置（panel.config.json 的 ttsStartScript）');
+  else if (!ttsModelEnabled()) notes.push('语音模型：已关闭（不启动）');
+  else if (await probePort(TTS_PORT)) notes.push('语音模型：已在跑');
+  else if (!fs.existsSync(TTS_START_SCRIPT)) notes.push('语音模型：找不到 ' + TTS_START_SCRIPT);
+  else {
+    try { await startHiddenBat(TTS_START_SCRIPT, path.dirname(TTS_START_SCRIPT)); } catch (e) { notes.push('语音模型：启动失败 ' + e.message); }
+    notes.push(await waitPort(TTS_PORT, 60000) ? '语音模型：已就绪' : '语音模型：等了 60 秒还没起来');
   }
 
   // 4) 桥接
@@ -1443,6 +1529,8 @@ async function buildState() {
     } : null,
     power: { awake: awakeStatus(), pref: awakePrefOn() },
     hook: await hookStatusLive(),
+    // 2026-12-25：GPT-SoVITS 语音合成状态（在线 / 熔断 / 内存显存采样）
+    tts: await ttsState(),
     botUin: botUin(),
     qqExe: { path: QQ_EXE, exists: fs.existsSync(QQ_EXE) },
     logs: LOGS.map((l) => ({ id: l.id, file: l.id === 'snowluma' ? snowlumaLogFile() : l.file, label: l.label, exists: fs.existsSync(l.id === 'snowluma' ? snowlumaLogFile() : l.file) })),
@@ -2296,13 +2384,17 @@ const server = http.createServer(async (req, res) => {
           const a = await stopBridge();
           const b = await stopSnowluma();
           const e = await stopLocalEmbed();
+          const e2 = await stopTts();
           const nb = summarizeKills(a.out);
           const ns = summarizeKills(b.out);
           const ne = summarizeKills(e.out);
+          const nt = summarizeKills(e2.out);
+          ttsHealthCache = { at: 0, data: null };
           const parts = [];
           if (nb) parts.push(`桥接 ${nb} 个进程`);
           if (ns) parts.push(`SnowLuma ${ns} 个进程`);
           if (ne) parts.push(`向量服务 ${ne} 个进程`);
+          if (nt) parts.push(`语音模型 ${nt} 个进程`);
           out.detail = parts.length ? `已停止：${parts.join('、')}（QQ 客户端没动）` : '本来就没在跑';
           break;
         }
@@ -2319,6 +2411,35 @@ const server = http.createServer(async (req, res) => {
           const r = await stopLocalEmbed();
           const n = summarizeKills(r.out);
           out.detail = n ? `已停止向量服务（结束 ${n} 个进程）` : '向量服务本来就没在跑';
+          break;
+        }
+        case 'tts:enable': {
+          if (!TTS_START_SCRIPT) { out.ok = false; out.detail = '未配置语音栈：在 panel.config.json 里设置 ttsStartScript'; break; }
+          setTtsModelEnabled(true);
+          if (await probePort(TTS_PORT)) { out.detail = '语音模型已启用（服务已在跑）'; break; }
+          if (!fs.existsSync(TTS_START_SCRIPT)) { out.ok = false; out.detail = '已启用，但找不到 ' + TTS_START_SCRIPT; break; }
+          const r = await startHiddenBat(TTS_START_SCRIPT, path.dirname(TTS_START_SCRIPT));
+          out.ok = r.ok;
+          out.detail = r.ok ? '语音模型已启用，正在启动（加载模型约 10–30 秒）' : r.err;
+          break;
+        }
+        case 'tts:disable': {
+          setTtsModelEnabled(false);
+          const r = await stopTts();
+          const n = summarizeKills(r.out);
+          ttsHealthCache = { at: 0, data: null };
+          out.ok = r.ok;
+          out.detail = n ? `语音模型已关闭（结束 ${n} 个进程；一键启动不再启动它）` : '语音模型已关闭（一键启动不再启动它）';
+          break;
+        }
+        case 'tts:reset': {
+          try {
+            const r = await fetch(TTS_BASE + '/guard/reset', { method: 'POST', signal: AbortSignal.timeout(3000) });
+            const j = await r.json().catch(() => ({}));
+            out.ok = r.ok && j.ok === true;
+            out.detail = out.ok ? '已恢复语音合成（阈值已重读，下次合成按需重载模型）' : ('恢复失败：HTTP ' + r.status + ' ' + (j.detail || j.error || ''));
+          } catch (e) { out.ok = false; out.detail = '恢复失败：' + (e?.message || e); }
+          ttsHealthCache = { at: 0, data: null };
           break;
         }
         case 'health': {

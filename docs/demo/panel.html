@@ -203,7 +203,8 @@
   .botstate .bs-row .k{color:#4a5a75}
   .botstate .bs-row .v{font-weight:700; text-align:right; color:#1f2a3d}
   .botstate .bs-row .v.ok{color:var(--ok)} .botstate .bs-row .v.warn{color:var(--warn)} .botstate .bs-row .v.bad{color:var(--bad)}
-  .botstate .bs-act{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
+  .botstate.ttsstate .bs-rows{grid-template-columns:1fr}
+.botstate .bs-act{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
   .botstate .bs-act button{flex:1}
   .botstate button.klgo{background:linear-gradient(180deg,#2f6fe4,#1b4fbf); border-color:#1b4fbf; color:#fff}
   </style>
@@ -238,12 +239,31 @@
         <div class="bs-row"><span class="k">角色</span><span class="v" id="bs-role">—</span></div>
         <div class="bs-row"><span class="k">群聊模式</span><span class="v" id="bs-mode">—</span></div>
         <div class="bs-row"><span class="k">DSH / kl 连接</span><span class="v" id="bs-dsh">—</span></div>
-        <div class="bs-row"><span class="k">OneBot 网关 / QQ 连接</span><span class="v" id="bs-snow">—</span></div>
+        <div class="bs-row"><span class="k">SnowLuma / QQ 连接</span><span class="v" id="bs-snow">—</span></div>
         <div class="bs-row"><span class="k">桥接进程</span><span class="v" id="bs-bridge">—</span></div>
       </div>
       <div class="bs-act">
-        <button class="small klgo" data-act="open:kl">打开 kl 实例（53687）</button>
+        <button class="small klgo" data-act="open:kl" id="kl-open-btn">打开 kl 实例（53687）</button>
+        <button class="small" data-act="start:kl" id="kl-start-btn">启动 kl 实例</button>
+        <button class="small" data-act="stop:kl" id="kl-stop-btn">停止 kl 实例</button>
         <button class="small" data-act="open:console">打开桥接后台</button>
+      </div>
+    </div>
+
+    <div class="botstate ttsstate" id="ttsState">
+      <div class="bs-head"><span class="dot" id="tts-dot"></span><span id="tts-title">语音模型 · GPT-SoVITS</span><span class="bs-truth" id="tts-truth">读取中…</span></div>
+      <div class="bs-rows">
+        <div class="bs-row"><span class="k">合成状态</span><span class="v" id="tts-status">—</span></div>
+        <div class="bs-row"><span class="k">语音模型开关</span><span class="v" id="tts-model">—</span></div>
+        <div class="bs-row"><span class="k">内存占用（本进程 / 整机已用）</span><span class="v" id="tts-rss">—</span></div>
+        <div class="bs-row"><span class="k">显存占用（整卡已用）</span><span class="v" id="tts-vram">—</span></div>
+        <div class="bs-row"><span class="k">资源保护</span><span class="v" id="tts-guard">—</span></div>
+        <div class="bs-row"><span class="k">最近合成</span><span class="v" id="tts-synth">—</span></div>
+      </div>
+      <div class="bs-act">
+        <button class="small" data-act="tts:enable" id="tts-enable-btn">启用语音模型</button>
+        <button class="small" data-act="tts:disable" id="tts-disable-btn">关闭语音模型</button>
+        <button class="small" data-act="tts:reset" id="tts-reset-btn">恢复语音合成</button>
       </div>
     </div>
 
@@ -263,7 +283,7 @@
       </div>
     </div>
     <div class="grid4">
-      <button class="small" data-act="open:snowluma">OneBot 网关控制台</button>
+      <button class="small" data-act="open:snowluma">SnowLuma 控制台</button>
       <button class="small" data-act="open:console">桥接后台</button>
       <button class="small" data-act="health">一键体检</button>
       <button class="small" id="btnParams">运行参数</button>
@@ -312,7 +332,7 @@
     </div>
 
     <div class="foot"><span class="pulse"></span><span id="stamp">状态已刷新：—</span></div>
-    <div class="hint">注：停止只会结束「桥接 / 网关」，不会碰 QQ 客户端。启动后第一次通常要扫码，属正常。</div>
+    <div class="hint">注：停止只会结束「桥接 / SnowLuma」，不会碰 QQ 客户端。启动后第一次通常要扫码，属正常。</div>
     </div>
     </div>
   </main>
@@ -367,6 +387,8 @@ function render(s) {
   $('cardOnline').querySelector('.dot').className = 'dot ' + (online ? 'ok' : '');
   // 机器人实时状态（2026-12-14 G3/G4）
   renderBotState(s);
+  // GPT-SoVITS 语音合成状态（2026-12-25）
+  renderTtsState(s.tts || null);
   // 状态快照 + 运维任务（2026-11-18 面板整合）
   renderStats(s.stats);
   renderJob(s.job);
@@ -393,6 +415,80 @@ function renderBotState(s) {
   if (dot) dot.className = 'dot ' + (online ? 'ok' : (b.port ? 'warn' : 'bad'));
   const truth = $('bs-truth');
   if (truth) truth.textContent = (b.port ? (b.paused ? '已暂停' : '桥接已上报') : '桥接未上报') + (kl.hasWebAuth ? '' : ' · kl 入口未就绪');
+  // 2026-12-26：kl 启停按钮（在跑时可打开/停止；停了可启动）
+  const klOn = kl.running === true || !!kl.port;
+  const kOpen = $('kl-open-btn'), kStart = $('kl-start-btn'), kStop = $('kl-stop-btn');
+  if (kOpen) kOpen.style.display = klOn ? '' : 'none';
+  if (kStart) kStart.style.display = klOn ? 'none' : '';
+  if (kStop) kStop.style.display = klOn ? '' : 'none';
+}
+
+
+function renderTtsState(t) {
+  const set = (id, txt, cls) => { const el = $(id); if (!el) return; el.textContent = txt; el.className = 'v ' + (cls || ''); };
+  const dot = $('tts-dot');
+  const truth = $('tts-truth');
+  const show = (id, on) => { const el = $(id); if (el) el.style.display = on ? '' : 'none'; };
+  const gbh = (mb) => (Number(mb) / 1024).toFixed(2);
+  const pct = (v) => (v == null ? '—' : Number(v).toFixed(1) + '%');
+  if (!t) {
+    set('tts-status', '读取中…'); set('tts-model', '—'); set('tts-rss', '—'); set('tts-vram', '—');
+    set('tts-guard', '—'); set('tts-synth', '—');
+    if (dot) dot.className = 'dot'; if (truth) truth.textContent = '读取中…';
+    return;
+  }
+  const g = t.guard || {};
+  const modelOn = t.voiceModelEnabled !== false;
+  set('tts-model', modelOn ? '已启用' : '已关闭', modelOn ? 'ok' : 'warn');
+  // 1) 服务/开关状态
+  if (!modelOn) {
+    if (dot) dot.className = 'dot warn';
+    if (truth) truth.textContent = '已关闭';
+    set('tts-status', t.online ? '已关闭开关（服务进程仍在，点「关闭语音模型」可停止）' : '已关闭（一键启动不会启动它）', 'warn');
+    set('tts-rss', '—'); set('tts-vram', '—'); set('tts-guard', '—'); set('tts-synth', '—');
+  } else if (!t.online) {
+    if (dot) dot.className = 'dot bad';
+    if (truth) truth.textContent = '离线';
+    set('tts-status', '离线 · 未运行（点「启用语音模型」或「启动全部」拉起）', 'bad');
+    set('tts-rss', '—'); set('tts-vram', '—');
+    set('tts-guard', '—'); set('tts-synth', '—');
+  } else {
+    if (g.tripped) {
+      if (dot) dot.className = 'dot bad';
+      const releasing = t.releasing === true || (t.model_loaded !== false && g.state !== 'unloaded');
+      if (truth) truth.textContent = releasing ? '资源保护 · 正在卸载模型…' : '资源保护 · 已自动卸载';
+      set('tts-status', releasing ? '已熔断 · 正在卸载模型…' : '已熔断 · 模型已卸载，等待手动恢复', 'bad');
+    } else if (g.state === 'loaded') {
+      if (dot) dot.className = 'dot ok';
+      if (truth) truth.textContent = t.busy ? '正在合成…' : '待机';
+      set('tts-status', '在线 · 模型已加载', 'ok');
+    } else {
+      if (dot) dot.className = 'dot warn';
+      if (truth) truth.textContent = '待机';
+      set('tts-status', '在线 · 模型未加载（下次合成自动加载）', 'warn');
+    }
+    // 2) 资源采样（GB + 占用率）
+    if (g.rss_mb != null && g.mem_total_mb != null && g.mem_used_pct != null) {
+      const memUsedGb = (g.mem_total_mb * g.mem_used_pct / 100) / 1024;
+      set('tts-rss', `本进程 ${gbh(g.rss_mb)} GB · 整机 ${pct(g.mem_used_pct)}（${memUsedGb.toFixed(2)} / ${gbh(g.mem_total_mb)} GB）`, g.mem_used_pct >= (g.mem_used_pct_limit || 95) ? 'bad' : 'ok');
+    } else set('tts-rss', '—');
+    if (g.vram_used_mb != null && g.vram_total_mb != null) {
+      set('tts-vram', `${gbh(g.vram_used_mb)} / ${gbh(g.vram_total_mb)} GB（${pct(g.vram_used_pct)}）`, g.vram_used_pct >= (g.vram_used_pct_limit || 95) ? 'bad' : 'ok');
+    } else set('tts-vram', '—');
+    // 3) 保护规则/熔断原因
+    if (g.tripped) set('tts-guard', '已熔断：' + (g.reason || '资源占用超阈值'), 'bad');
+    else if (!g.enabled) set('tts-guard', '监控已关闭（不自动卸载）', 'warn');
+    else set('tts-guard', `内存 ≥ ${g.mem_used_pct_limit ?? 95}% 或 显存 ≥ ${g.vram_used_pct_limit ?? 95}%，连续 ${g.breach_samples ?? 3} 次 → 自动卸载并熔断`, 'ok');
+    // 4) 合成统计
+    if (g.synth_total > 0) {
+      set('tts-synth', `最近 ${Number(g.last_elapsed_s).toFixed(2)}s · 均 ${Number(g.avg_elapsed_s).toFixed(2)}s · 共 ${g.synth_total} 次${g.failed_total ? ` · 失败 ${g.failed_total}` : ''}`, '');
+    } else if (g.requests_total > 0) set('tts-synth', `尚无成功合成 · 请求 ${g.requests_total} 次`, '');
+    else set('tts-synth', '—');
+  }
+  // 5) 按钮显隐：启用按钮在"未启用或离线"时显示；关闭按钮在启用时显示；恢复只在熔断时显示
+  show('tts-enable-btn', !modelOn || !t.online);
+  show('tts-disable-btn', modelOn);
+  show('tts-reset-btn', !!(modelOn && t.online && g.tripped));
 }
 
 function renderStats(st) {
@@ -714,7 +810,7 @@ function closeData() {
 
 function renderRelations(d, body) {
   if (!d.people || !d.people.length) { body.innerHTML = '<div class="dempty">还没有关系记录</div>'; return; }
-  const bars = [['亲密度', 'closeness'], ['关注度', 'possessiveness'], ['信任', 'trust']];
+  const bars = [['亲密度', 'closeness'], ['占有欲', 'possessiveness'], ['信任', 'trust']];
   body.innerHTML = (d.updatedAt ? chips([['最后更新', d.updatedAt]]) : '')
     + d.people.map((p) => `<div class="ditem">
         <div class="h"><div class="t">${esc(p.name)}</div><div class="m">档位：${esc(p.stage)}</div></div>
@@ -859,12 +955,12 @@ $('btnStartAll')?.addEventListener('click', async () => {
   }
 });
 $('btnStop')?.addEventListener('click', () => {
-  if (confirm('停止桥接和网关？（QQ 客户端不会被动）')) act('stop:all');
+  if (confirm('停止桥接和 SnowLuma？（QQ 客户端不会被动）')) act('stop:all');
 });
 
 refresh(false);
 
-// 面板生命周期：心跳让服务知道窗口还开着；关窗时发信标，服务会把桥接/网关一起停掉
+// 面板生命周期：心跳让服务知道窗口还开着；关窗时发信标，服务会把桥接/SnowLuma 一起停掉
 function ping() { fetch('/api/ping', { method: 'POST', keepalive: true }).catch(() => {}); }
 ping();
 setInterval(ping, 12000);   // 2026-11-13：5s → 12s
@@ -889,6 +985,17 @@ window.DEMO_STATE = {
   snowluma: { http: true, ws: true, proc: true },
   stats: { sessions: { total: 12, ungrouped: 1, bot: 3 }, workspaces: 4, mcpTools: 59, disk: { c: 120, d: 340 }, logErrors24h: 0, backupDay: '今天 08:00' },
   job: null,
+  // 演示用示例值（非实测数据）：语音模型卡展示在线 + 资源占用 + 统计
+  tts: {
+    online: true, voiceModelEnabled: true, busy: false, model_loaded: true,
+    guard: {
+      enabled: true, state: 'loaded', tripped: false, reason: '',
+      rss_mb: 1547, mem_used_pct: 68.2, mem_total_mb: 16200,
+      vram_used_mb: 3520, vram_total_mb: 8150, vram_used_pct: 43.2,
+      mem_used_pct_limit: 95, vram_used_pct_limit: 95, breach_samples: 3,
+      synth_total: 12, failed_total: 0, last_elapsed_s: 1.62, avg_elapsed_s: 1.9, requests_total: 12
+    }
+  },
   logs: [
     { id: 'bridge', file: 'state/bridge.log', label: '连接、唤醒、发送与报错', exists: true },
     { id: 'qq', file: 'state/qq-activity.log', label: '消息活动摘要', exists: true },
@@ -910,5 +1017,6 @@ setTimeout(() => { try { if (typeof refresh === 'function') refresh(false); } ca
 setTimeout(() => { const t = document.getElementById('toast'); if (t) { t.classList.remove('show'); t.textContent = ''; } }, 420);
 setTimeout(() => { const t = document.getElementById('toast'); if (t) { t.classList.remove('show'); t.textContent = ''; } }, 900);
 </script>
+</body>
 </body>
 </html>
