@@ -1,4 +1,8 @@
 node_modules/
+# installer build output (not source)
+installer/bin/
+installer/obj/
+_tmp-publish/
 
 # 本机配置、管理凭据和个人素材
 /config.json

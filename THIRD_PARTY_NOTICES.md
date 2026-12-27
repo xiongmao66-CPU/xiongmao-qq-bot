@@ -16,6 +16,21 @@
 
 > Three.js 及 examples 代码的版权与许可归 Three.js Authors 所有；dsh-junimo 的版权归 mlkgrnt 所有；其余随仓库的第三方文件（如 vendor 目录里的文件）请按各文件自带的声明与上游仓库核对。
 
+## 1.1 架构与可视化上游来源（致谢）
+
+以下项目为本仓库提供了架构、模板或设计参考。除注明外，本项目在其基础上做了适配与改写，原项目不承担本仓库修改后的行为与授权后果。
+
+| 来源 | 位置/体现 | 许可 | 借用了什么 |
+|---|---|---|---|
+| [pinganbbOvO/ai-companion-kit](https://github.com/pinganbbOvO/ai-companion-kit) | 桥接、面板与工具体系的早期架构 | MIT | 早期整体架构；之后的增删已使其不同于上游 |
+| [mlkgrnt/dsh-junimo](https://github.com/mlkgrnt/dsh-junimo) | `plugins/dsh-junimo/` | MIT | DSH 星露谷插件与工具接入；原 LICENSE 保留在目录内 |
+| [sh2234113/feiyu-room-template](https://github.com/sh2234113/feiyu-room-template) | `public/room/` | MIT（模型素材另核） | 3D 小屋前端架构与模板；本地对其改名、做性能补丁并补齐资源 |
+| [y083245/dsh-memory-brain](https://github.com/y083245/dsh-memory-brain) | `public/brain.html` 等 | 上游未声明标准 SPDX（GitHub 归类为 Other） | 实时脑图页面与 `/api/brain/*` 设计参考，经本地补丁与改版后并入；早期版本也曾是 `qq-bridge` 0.5.2 的来源之一 |
+
+**记忆架构的参考文章**：`src/memory-graph.js` 开头注明「四层记忆框架，2026-10-29 按小黑盒文章实现」。维护者未能在历史记录中找回完整文章清单；[小黑盒分享链接](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=ad0972b90668&new_post_share_style_v2=1) 是一条可能线索，**未核实**。文章版权归原作者，本项目不复制其文字。
+
+若你是上述项目作者并认为署名或授权需要调整，请开 issue 联系；若需再分发上游页面或素材，请同时遵守上游许可与素材自身的授权。
+
 ## 2. 通过 npm 安装、不再分发的依赖（各自遵循其许可）
 
 下表是 `package.json` 列出的直接依赖；安装时 npm 会按各自许可下载，本仓库不复制它们的源码。

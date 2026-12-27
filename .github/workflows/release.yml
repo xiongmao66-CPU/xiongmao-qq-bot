@@ -1,0 +1,95 @@
+name: Build Windows installer release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag（如 v0.3.0）；必须已存在'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.0'
+          cache: npm
+
+      - name: Windows environment self-check
+        shell: pwsh
+        run: |
+          node --version
+          npm --version
+          dotnet --version
+
+      - name: Install Node dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Copy example config for tests
+        shell: pwsh
+        run: if (-not (Test-Path config.json)) { Copy-Item config.example.json config.json }
+
+      - name: Setup .NET SDK for installer
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Offline tests (onboarding + memory transfer are required)
+        shell: pwsh
+        run: |
+          node scripts/test-setup-onboarding.mjs
+          node scripts/test-setup-http.mjs
+
+      - name: Build self-contained Windows installer (one exe)
+        shell: pwsh
+        run: |
+          dotnet publish installer/XiongmaoSetup.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o dist/exe
+          Copy-Item dist/exe/xiongmao-qq-bot-setup.exe dist/xiongmao-qq-bot-setup.exe
+
+      - name: Package source bundle
+        shell: bash
+        run: |
+          git archive --format=zip -o dist/xiongmao-qq-bot-source.zip HEAD
+
+      - name: Generate checksums
+        shell: pwsh
+        run: |
+          Get-FileHash dist/xiongmao-qq-bot-setup.exe, dist/xiongmao-qq-bot-source.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          Get-ChildItem dist | Select-Object Name, Length
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          $files = @('dist/xiongmao-qq-bot-setup.exe','dist/xiongmao-qq-bot-source.zip','dist/SHA256SUMS.txt')
+          $notes = @"
+          Windows 一键安装包（xiongmao-qq-bot-setup.exe，约 70 MB，单文件包含 .NET 运行时）。
+
+          使用：双击 exe → 检测 Node.js / Git / DSH / OneBot 端口 → 选择安装目录 → 下载源码、npm install → 打开首次使用向导 http://127.0.0.1:3210/setup
+
+          需要：Windows 10/11 x64；Node.js >= 22.13.0；Git（可选）。QQ、OneBot 网关（如 SnowLuma）与 DeepSeek Harness 按 README 另行准备。
+          "@
+          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:TAG $files --repo $env:GITHUB_REPOSITORY --title "xiongmao-qq-bot $env:TAG" --notes $notes
+          } else {
+            gh release upload $env:TAG $files --repo $env:GITHUB_REPOSITORY --clobber
+          }

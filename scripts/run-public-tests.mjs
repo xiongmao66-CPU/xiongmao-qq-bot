@@ -35,7 +35,10 @@ const tests = [
   'test-room-state-contract.mjs',
   'test-time-awareness.mjs',
   'test-backup-window.mjs',
-  'test-tool-restrict-guard.mjs'
+  'test-tool-restrict-guard.mjs',
+  // 2026-12-28: first-run onboarding and memory transfer.
+  'test-setup-onboarding.mjs',
+  'test-setup-http.mjs'
 ];
 let failed = 0;
 for (const t of tests) {

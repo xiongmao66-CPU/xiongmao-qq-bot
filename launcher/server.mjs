@@ -10,6 +10,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { spawn, execFile } from 'node:child_process';
 import { paramsView, applyParams, PARAM_GROUPS } from './params-schema.mjs';
+import { handleSetupRoute } from './setup-routes.mjs';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -2055,6 +2056,20 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/') && url.pathname !== '/api/ping' && !panelAuthed(req)) {
       return json(res, 401, { ok: false, error: 'unauthorized：缺少 x-panel-token 或未从面板页面打开' });
+    }
+    if (url.pathname === '/setup' || url.pathname === '/setup/') {
+      const onboardingHtml = path.join(ROOT, 'onboarding.html');
+      let body;
+      try { body = fs.readFileSync(onboardingHtml); } catch { return json(res, 500, { ok: false, error: '缺少 onboarding.html' }); }
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'set-cookie': `panel_token=${PANEL_TOKEN}; Path=/; HttpOnly; SameSite=Strict`,
+      });
+      return res.end(body);
+    }
+    if (url.pathname.startsWith('/api/setup/') || url.pathname.startsWith('/api/memory/')) {
+      if (await handleSetupRoute(req, res, url, { projectRoot: BRIDGE, json })) return;
     }
     if (url.pathname === '/' || url.pathname === '/index.html') {
       // 2026-11-13：按 mtime 缓存 index.html（60KB，每次请求读盘纯属浪费；

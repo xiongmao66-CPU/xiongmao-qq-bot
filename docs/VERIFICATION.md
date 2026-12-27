@@ -2,6 +2,13 @@
 
 **这一版的公开仓库副本通过了离线回归。** 29 个测试文件以 Node.js v24.22.1 运行、全部退出码为 0。此验证未登录真实 QQ、未启动维护实例、未从公开版发出任何消息。代码在这次公开同步前已在维护实例独立发布；公开版不作“部署后直接可用”的证明。
 
+## 2026-12-28 · 向导、记忆迁移与安装器
+
+- `scripts/test-setup-onboarding.mjs`：8/8 通过（Node 版本门槛、配置合并与脱敏、保存备份、记忆导出→导入 roundtrip、路径穿越/坏包拒绝、环境检测不泄露令牌）。
+- `scripts/test-setup-http.mjs`：7/7 通过（临时端口路由：state/save/check/export/import 与 400/404）。
+- 安装器在本机 `dotnet build -c Release` 与 `dotnet publish -r win-x64 --self-contained true -p:PublishSingleFile=true` 成功，产出 71,856,669 字节的单文件 exe；**未在全新 Windows 机器实际点击安装，也未在本轮验证 GitHub Actions 的远程构建**。
+- 本分支（rebase 到海岸暖居提交 `c0c9dc3` 之上）执行 `npm install` 后跑 `node scripts/run-public-tests.mjs`：**31/31 通过**（29 个既有文件 + 新增 2 个向导/记忆测试文件）。未登录 QQ，也没有连接真实 DSH。仓库没有随附 `package-lock.json`，需先 `npm install`；`npm ci` 在无 lock 文件时不会安装依赖。
+
 ## 复测方法
 
 在克隆的仓库根目录用 PowerShell：

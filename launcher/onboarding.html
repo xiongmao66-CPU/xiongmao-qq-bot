@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>首次使用向导 · xiongmao-qq-bot</title>
+<style>
+  :root{--bg:#0e1524;--panel:#fff;--ink:#1b2436;--muted:#6b7688;--line:#e6eaf2;--ok:#22b573;--warn:#e6a23c;--bad:#e05561;--brand:#2f6fe4}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;background:#f4f6fb;color:var(--ink)}
+  header{background:#0b1220;color:#fff;padding:26px 32px}
+  header h1{margin:0;font-size:24px}
+  header p{margin:8px 0 0;color:#b9c6dc;font-size:14px}
+  main{max-width:980px;margin:22px auto;padding:0 18px 48px;display:grid;gap:16px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  h2{font-size:17px;margin:0 0 4px}
+  .hint{color:var(--muted);font-size:13px;margin:0 0 12px;line-height:1.6}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:#33405a}
+  input[type=text],input[type=password],input[type=number]{padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;width:100%}
+  input:focus{outline:2px solid #bcd2ff;border-color:var(--brand)}
+  button{border:1px solid var(--line);background:#fff;color:#243049;border-radius:9px;padding:9px 14px;font-size:14px;font-weight:700;cursor:pointer}
+  button.primary{background:linear-gradient(180deg,#2f6fe4,#1b4fbf);border-color:#1b4fbf;color:#fff}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  .checks{display:grid;gap:6px;margin-top:10px}
+  .check{display:flex;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13.5px}
+  .check .ok{color:var(--ok);font-weight:700}.check .bad{color:var(--bad);font-weight:700}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:#1b2436;color:#fff;padding:10px 16px;border-radius:9px;font-size:14px;display:none;max-width:90vw;z-index:9}
+  .badge{display:inline-block;background:#eef4ff;color:#2f5eb3;border-radius:999px;padding:2px 9px;font-size:12px;margin-left:8px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .warn{background:#fff8ea;border:1px solid #f0d9a6;border-radius:9px;padding:10px 12px;font-size:13px;line-height:1.6}
+  a{color:var(--brand)}
+</style>
+</head>
+<body>
+<header>
+  <h1>首次使用向导</h1>
+  <p>不用手改 JSON：先把连接信息填对，再进行环境体检和记忆迁移。账号与令牌只保存在本机 <code>config.json</code>。</p>
+</header>
+<main>
+  <section>
+    <h2>1. 连接配置 <span class="badge" id="cfgBadge">读取中</span></h2>
+    <p class="hint">只填你正在使用的实例地址和令牌。已有配置会保留；令牌留空表示不修改。QQ 号与白名单要同时存在，管理员身份不代替白名单。</p>
+    <div class="grid">
+      <label>DSH 地址 <input id="dshBaseUrl" type="text" placeholder="http://127.0.0.1:3080" /></label>
+      <label>DSH Provider <input id="dshProvider" type="text" placeholder="deepseek-official" /></label>
+      <label>DSH Model <input id="dshModel" type="text" placeholder="模型 id" /></label>
+      <label>DSH 鉴权令牌 <input id="dshAuthToken" type="password" autocomplete="off" placeholder="可留空" /></label>
+      <label>OneBot HTTP 地址 <input id="slHttpUrl" type="text" placeholder="http://127.0.0.1:3000" /></label>
+      <label>OneBot 正向 WS 地址 <input id="slWsUrl" type="text" placeholder="ws://127.0.0.1:3001" /></label>
+      <label>OneBot Access Token <input id="slAccessToken" type="password" autocomplete="off" placeholder="可留空" /></label>
+      <label>管理员 QQ <input id="ownerQQ" type="text" inputmode="numeric" placeholder="必填，用于管理员权限" /></label>
+      <label>允许私聊的 QQ（逗号/空格分隔）<input id="allowPrivate" type="text" placeholder="只放行自己的测试小号" /></label>
+      <label>允许的群聊 QQ（逗号/空格分隔）<input id="allowGroups" type="text" placeholder="首次可留空" /></label>
+      <label>面板端口 <input id="consolePort" type="number" min="1024" max="65535" placeholder="3100" /></label>
+      <label>会话工作目录（可选）<input id="sessionCwd" type="text" placeholder="留空使用默认" /></label>
+    </div>
+    <div class="actions">
+      <button id="btnSave" class="primary">保存配置</button>
+      <button id="btnCheck">环境体检</button>
+      <a href="/">打开控制面板</a>
+    </div>
+    <div id="saveMsg" class="hint"></div>
+    <div id="checks" class="checks"></div>
+  </section>
+
+  <section>
+    <h2>2. 记忆导出 / 导入</h2>
+    <p class="hint">导出包含 <code>data/记忆</code>、<code>data/日记</code>、<code>data/关系</code> 三个目录，能跨机器带走。导出文件是明文 JSON，可能包含隐私内容，不要上传或发给不可信的人。导入不会覆盖你的配置。</p>
+    <div id="memSummary" class="hint">读取中…</div>
+    <div class="actions">
+      <button id="btnExport">导出记忆</button>
+      <input id="importFile" type="file" accept=".json,application/json" />
+      <label class="row"><input id="importReplace" type="checkbox" /> 替换现有记忆（默认合并）</label>
+      <button id="btnImport">导入记忆</button>
+    </div>
+    <div id="memMsg" class="hint"></div>
+  </section>
+
+  <section>
+    <h2>3. 接下来</h2>
+    <p class="hint">保存后回到控制面板，按「启动全部」或手动 <code>npm start</code> / <code>npm run panel</code>。当前连线断开时会自动重试：DSH 事件流重放已 follow 的会话，SnowLuma WebSocket 会退避重连并在令牌变化时重新发现当前账号。离线测试很快，不会登录 QQ：<code>npm run test:offline</code>。</p>
+    <div class="warn">提醒：首次部署请确认网关、DSH 和模型已经可用；只监听端口不等于 QQ 一定能收发。平台规则、白名单与工具权限请自己核对。本向导不会替你改任何外部服务。</div>
+  </section>
+</main>
+<div id="toast" class="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+let loaded = null;
+function toast(msg, ms = 5000) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.display = 'none'; }, ms); }
+function listText(a) { return Array.isArray(a) ? a.join(', ') : ''; }
+function hasToken(v) { return typeof v === 'string' && v.length > 0; }
+function fillForm(cfg, exists) {
+  const d = cfg.dsh || {}, s = cfg.snowluma || {}, allow = cfg.allow || {};
+  $('dshBaseUrl').value = d.baseUrl || 'http://127.0.0.1:3080';
+  $('dshProvider').value = d.provider || '';
+  $('dshModel').value = d.model || '';
+  $('dshAuthToken').value = '';
+  $('dshAuthToken').placeholder = hasToken(d.authToken) ? '已配置（留空保持不变）' : '可留空';
+  $('slHttpUrl').value = s.httpUrl || 'http://127.0.0.1:3000';
+  $('slWsUrl').value = s.wsUrl || 'ws://127.0.0.1:3001';
+  $('slAccessToken').value = '';
+  $('slAccessToken').placeholder = hasToken(s.accessToken) ? '已配置（留空保持不变）' : '可留空';
+  $('ownerQQ').value = cfg.ownerQQ || '';
+  $('allowPrivate').value = listText(allow.private);
+  $('allowGroups').value = listText(allow.groups);
+  $('consolePort').value = cfg.consolePort || 3100;
+  $('sessionCwd').value = cfg.sessionCwd || '';
+  $('cfgBadge').textContent = exists ? '已有配置' : '示例配置（尚未保存）';
+}
+function collect() {
+  const fields = { dsh: {}, snowluma: {}, allow: {}, consolePort: $('consolePort').value, sessionCwd: $('sessionCwd').value.trim(), allowAllWhenEmpty: false };
+  fields.dsh.baseUrl = $('dshBaseUrl').value.trim();
+  fields.dsh.provider = $('dshProvider').value.trim();
+  fields.dsh.model = $('dshModel').value.trim();
+  const dt = $('dshAuthToken').value.trim(); if (dt) fields.dsh.authToken = dt;
+  fields.snowluma.httpUrl = $('slHttpUrl').value.trim();
+  fields.snowluma.wsUrl = $('slWsUrl').value.trim();
+  const st = $('slAccessToken').value.trim(); if (st) fields.snowluma.accessToken = st;
+  fields.ownerQQ = $('ownerQQ').value.trim();
+  fields.allow.private = $('allowPrivate').value.split(/[\s,，]+/).filter(Boolean);
+  fields.allow.groups = $('allowGroups').value.split(/[\s,，]+/).filter(Boolean);
+  return fields;
+}
+function renderChecks(env) {
+  if (!env || !Array.isArray(env.checks)) { $('checks').innerHTML = '<div class="check"><span>环境体检失败</span><span class="bad">✘</span></div>'; return; }
+  $('checks').innerHTML = env.checks.map(c => '<div class="check"><span>' + c.label + ' — ' + String(c.detail || '') + '</span><span class="' + (c.ok ? 'ok' : 'bad') + '">' + (c.ok ? '通过' : '未通过') + '</span></div>').join('')
+    + '<div class="hint">' + (env.ready ? '核心连接条件看起来已就绪。' : '有未通过项；确认对应服务启动后再试，保存配置不受影响。') + '</div>';
+}
+async function api(url, opts) {
+  const r = await fetch(url, Object.assign({ headers: { 'content-type': 'application/json' } }, opts || {}));
+  const j = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
+  if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+async function load() {
+  try {
+    const j = await api('/api/setup/state');
+    loaded = j; fillForm(j.config, j.exists);
+    $('memSummary').textContent = (j.memory || []).map(m => m.name + '：' + m.files + ' 个文件 / ' + m.bytes + ' 字节').join(' · ') || '暂无记忆文件';
+  } catch (e) { toast('读取配置失败：' + e.message); }
+}
+$('btnSave').onclick = async () => {
+  const b = $('btnSave'); b.disabled = true; $('saveMsg').textContent = '保存中…';
+  try {
+    const j = await api('/api/setup/save', { method: 'POST', body: JSON.stringify({ fields: collect() }) });
+    loaded = loaded || {}; loaded.config = j.config; loaded.exists = true;
+    fillForm(j.config, true);
+    $('saveMsg').textContent = '已保存 config.json' + (j.backup ? '（旧文件已备份为 ' + j.backup + '）' : '') + '；桥接重启后加载新配置。';
+    toast('配置已保存');
+    if (j.memory) $('memSummary').textContent = j.memory.map(m => m.name + '：' + m.files + ' 个文件 / ' + m.bytes + ' 字节').join(' · ');
+  } catch (e) { $('saveMsg').textContent = '保存失败：' + e.message; toast('保存失败：' + e.message); }
+  finally { b.disabled = false; }
+};
+$('btnCheck').onclick = async () => {
+  const b = $('btnCheck'); b.disabled = true; $('checks').innerHTML = '<div class="hint">检测中…</div>';
+  try {
+    const j = await api('/api/setup/check', { method: 'POST', body: JSON.stringify(collect()) });
+    renderChecks(j.env);
+  } catch (e) { $('checks').innerHTML = '<div class="hint">体检失败：' + String(e.message) + '</div>'; }
+  finally { b.disabled = false; }
+};
+$('btnExport').onclick = () => { window.location.href = '/api/memory/export'; };
+$('btnImport').onclick = async () => {
+  const file = $('importFile').files?.[0];
+  if (!file) { toast('先选择一个记忆导出包（.json）'); return; }
+  const b = $('btnImport'); b.disabled = true; $('memMsg').textContent = '读取导出包…';
+  try {
+    const text = await file.text();
+    let pkg; try { pkg = JSON.parse(text); } catch { throw new Error('文件不是有效 JSON'); }
+    const j = await api('/api/memory/import', { method: 'POST', body: JSON.stringify({ package: pkg, replace: $('importReplace').checked }) });
+    $('memMsg').textContent = '已导入 ' + j.files + ' 个文件' + (j.backup ? '，原记忆已备份到 ' + j.backup : '') + '。';
+    if (j.memory) $('memSummary').textContent = j.memory.map(m => m.name + '：' + m.files + ' 个文件 / ' + m.bytes + ' 字节').join(' · ');
+    toast('记忆导入完成');
+  } catch (e) { $('memMsg').textContent = '导入失败：' + e.message; toast('导入失败：' + e.message); }
+  finally { b.disabled = false; }
+};
+load();
+</script>
+</body>
+</html>

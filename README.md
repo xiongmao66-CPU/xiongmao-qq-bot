@@ -87,6 +87,12 @@ QQ 客户端 → OneBot v11 网关 → **qq-bridge** → DeepSeek Harness（DSH�
 
 准备一台 Windows 10/11 电脑、Git、Node.js ≥ 22.13 和 npm。QQ 客户端、合法授权的网关、DSH 和模型账号需自备。下面以 PowerShell 为例。克隆完成后，后续命令都在仓库根目录执行。
 
+### 一键安装包（exe）
+
+不想手动配环境，可以先试 [Releases](https://github.com/xiongmao66-CPU/xiongmao-qq-bot/releases/latest) 里的 `xiongmao-qq-bot-setup.exe`：一个自包含的 Windows 单文件安装器（约 70 MB，不要求预装 .NET）。双击后会检测 Node.js、Git 和 DSH / OneBot 端口，下载源码、安装 npm 依赖，并打开浏览器里的[首次使用向导](docs/SETUP.md)。它不会替你安装 Node.js，也不会改动 QQ 或 DSH 的配置；缺少 Node.js 时会给出下载提示。
+
+向导页（<http://127.0.0.1:3210/setup>）可以填写连接信息、做环境体检，以及导出/导入记忆与日记。控制面板右上角也有「首次向导」入口。手动方式与断线重连说明都在[安装与向导](docs/SETUP.md)。
+
 **1. 先连通 QQ 和网关。** 登录 QQ，启动 OneBot v11 网关，确认账号在线。记录 HTTP、正向 WebSocket 地址和访问令牌。
 
 **2. 准备桥接。** 首次安装执行以下命令。已有配置时不要覆盖它。
@@ -103,7 +109,7 @@ npm run test:offline
 
 **3. 准备机器人用的 DSH 实例。** 先在 DSH 里确认模型能回答，再配置 [QQ 预设](plugins/qq-agent-presets/)和[模式控制台](plugins/qq-mode-console/)，按[架构页](docs/ARCHITECTURE.md)接入所需的 MCP 服务。仓库带的是通用预设，安装桥接依赖不会自动把插件装进 DSH。[实例镜像](docs/INSTANCE-PACK.md)记录了一个 0.2.2-rc.3 环境，未验证跨版本还原。
 
-**4. 编辑本机 `config.json`。** 对照[配置示例](config.example.json)，先只放行自己的测试私聊。
+**4. 配置本机连接信息。** 推荐启动面板后打开 <http://127.0.0.1:3210/setup>，在向导里填写并保存（会自动备份旧配置、保留未知字段）。也可以直接编辑 `config.json`，对照[配置示例](config.example.json)，先只放行自己的测试私聊。
 
 | 字段 | 填什么 |
 | --- | --- |
@@ -147,7 +153,7 @@ npm run test:offline
 
 | 读到哪一步 | 入口 |
 | --- | --- |
-| 搭建环境 | [架构、端口与文件分工](docs/ARCHITECTURE.md) · [实例镜像和插件](docs/INSTANCE-PACK.md) |
+| 搭建环境 | [一键安装与首次向导](docs/SETUP.md) · [架构、端口与文件分工](docs/ARCHITECTURE.md) · [实例镜像和插件](docs/INSTANCE-PACK.md) |
 | 写自己的角色 | [写法](docs/PERSONA-GUIDE.md) · [示范](docs/PERSONA-SAMPLE.md) · [日程](docs/FREE-TIME.md) |
 | 调声音、算成本 | [语音与设备要求](docs/VOICE.md) · [省 token 和积分测算](docs/TOKEN-COST.md) |
 | 长期运行 | [维护路线](docs/MAINTENANCE.md) · [单实例](docs/MAINTENANCE-SINGLE-INSTANCE.md) · [多实例](docs/MAINTENANCE-MULTI-INSTANCE.md) |
@@ -159,5 +165,19 @@ npm run test:offline
 公开版不提供真实账号、令牌、聊天记录、私人角色卡、记忆数据或参考音频。不要公开本机配置、面板令牌和运行日志。使用语音、图片和角色素材前，请确认相应授权。
 
 项目代码采用 [MIT 许可](LICENSE)，Copyright (c) 2026 Derpyu520 and qq-bridge / QSH contributors。第三方组件及素材另见[来源与许可](THIRD_PARTY_NOTICES.md)。
+
+## 致谢与上游来源
+
+这套项目能长成现在这样，离不开下面这些公开项目与文章。除特别注明外，相关代码按各自仓库的许可使用；我们对其做了适配、删改和再组合，**上游项目不承担本仓库的修改后果**。
+
+| 领域 | 来源 | 我们借了什么 / 改了什么 | 许可与声明位置 |
+| --- | --- | --- | --- |
+| 早期整体架构 | [pinganbbOvO/ai-companion-kit](https://github.com/pinganbbOvO/ai-companion-kit) | 项目的基本架构从它发展而来，之后进行了大量增删；现在的桥接、面板与工具体系已与其不同 | MIT；见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) |
+| 星露谷玩法接入 | [mlkgrnt/dsh-junimo](https://github.com/mlkgrnt/dsh-junimo) | 使用其 DSH 插件与 Junimo MCP 工具，按本仓库的预设有选择地开放；另附的插件目录保留原 LICENSE | MIT；见 `plugins/dsh-junimo/`、[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) |
+| 3D 小屋模板 | [sh2234113/feiyu-room-template](https://github.com/sh2234113/feiyu-room-template) | 小屋架构与前端模板来自这里；上游模型在本机部署时问题较多，我们做了改名、性能补丁与资源补齐，前端并非逐字节原样 | MIT；模型素材的再分发请另核原作者授权 |
+| 记忆星图 | [y083245/dsh-memory-brain](https://github.com/y083245/dsh-memory-brain) | 记忆星图从该项目的实时脑图页面改造而来，并经过本地补丁与适配；该仓库早期也以 `qq-bridge` 为名，是四层/外部记忆框架的参考之一 | 上游许可为 Other（未声明标准 SPDX）；本项目只借鉴页面与接口思路并已重写适配，详见[来源声明](THIRD_PARTY_NOTICES.md) |
+| 记忆架构文章 | [小黑盒文章（链接）](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=ad0972b90668&new_post_share_style_v2=1) | 早期注释提到「四层记忆框架，2026-10-29 按小黑盒文章实现」。维护者未能从现有历史记录确认就是这一篇，也不能确认全部参考文章；此处保留可能线索 | 未核实；文章版权归原作者，代码实现不复制其文字 |
+
+记忆星图的来源是能从仓库历史与旧工作副本中找回的：本机上它对应的上游为 [y083245/dsh-memory-brain](https://github.com/y083245/dsh-memory-brain)（那一次取用的版本为 `636c933` 附近的 `main`），本地再做过功能增删和视觉/接口适配。更早的「记忆架构参考了哪几篇文章」没有在仓库历史里留下完整清单，**这一项未能找回**；上面的文章链接只是可能来源，不是已证实出处。
 
 给所有让这套东西变得更好的深夜，也给每一个愿意自己动手搭一遍的人。

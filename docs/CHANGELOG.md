@@ -15,10 +15,19 @@
 
 ### 验证
 
-- 新增与扩充离线测试，涵盖回执与并发到达、角色投影及跨受众、摘要只读/精确强化、记忆与工具日志预算、贴吧幂等和收口、房间帧色调、灯态与重复心跳、备份周期（含跨年和闰日）、时间感知跨午夜、MCP 工具动态参数及标准输出。当前[验证记录](VERIFICATION.md)为 29/29 个测试文件通过。
+- 新增与扩充离线测试，涵盖回执与并发到达、角色投影及跨受众、摘要只读/精确强化、记忆与工具日志预算、贴吧幂等和收口、房间帧色调、灯态与重复心跳、备份周期（含跨年和闰日）、时间感知跨午夜、MCP 工具动态参数及标准输出。当前[验证记录](VERIFICATION.md)为 31/31 个测试文件通过（含本轮向导/记忆 2 组）。
 - 本机维护实例的 3D 小屋标准测试场景：普通界面每帧绘制次数 304 → 228（约 −25%）；36 个帧间隔中位数均为 10.0 ms、P95 均约 10.1 ms。因此能说绘制调用减少，不能据此说帧率有同样提升。没有在新克隆的公开版里登录真实 QQ、重启服务或生成真实语音。
 
 
+### 新手安装与迁移
+
+- **Windows 一键安装包。** 新增自包含单文件 exe 安装器（`installer/`）与 `.github/workflows/release.yml`：检测 Node.js / Git / DSH / OneBot 端口，下载同 tag 源码包、执行 `npm install` 并自动打开首次向导。没有安装 Node.js 时只提示下载，不静默安装。[说明](SETUP.md)
+- **首次使用向导。** 控制面板新增 `/setup`：填写 DSH 与 OneBot 地址/令牌、管理员 QQ、白名单与端口，环境体检，保存前备份旧配置；令牌留空表示不修改。页面（`launcher/onboarding.html`）不依赖第三方库。
+- **记忆导出/导入。** 向导可导出 `data/记忆`、`data/日记`、`data/关系` 为单个 JSON 包；导入校验路径穿越、base64 与大小，替换或合并前先备份到 `state/memory-import-backups/`，不会改 `config.json`。
+- **回归测试。** 新增 [向导与记忆核心](../scripts/test-setup-onboarding.mjs) 8 项与 [HTTP 路由](../scripts/test-setup-http.mjs) 7 项；`npm run test:setup` 可单独运行。
+- **上游致谢。** README 与[第三方声明](../THIRD_PARTY_NOTICES.md)补充 ai-companion-kit、dsh-junimo、feiyu-room-template 与记忆星图上游 dsh-memory-brain 的来源；早期记忆架构参考文章清单未能在历史找回，已明确标注。
+
+## 2026-12-27
 
 ### 聊天与记忆
 
