@@ -570,15 +570,17 @@ export function searchTranscript(query, limit = 2) {
 }
 
 /** 召回：字面分 + 图扩散，按有效权重加权；命中的节点会强化。 */
-export function recall(query, { limit = 4, reinforce = true, now = nowSec(), minScore = 0.25, randomChance = 0.03, rand = Math.random, vectorRank = null, vectorWeight = 0.55 } = {}) {
+export function recall(query, { limit = 4, reinforce = true, now = nowSec(), minScore = 0.25, randomChance = 0.03, includeTranscript = true, graph = null, rand = Math.random, vectorRank = null, vectorWeight = 0.55 } = {}) {
   const terms = tokenize(query);
-  const g = loadGraph();
-  if (!g.nodes.length || !terms.length) return { nodes: [], diary: searchDiary(query), transcript: searchTranscript(query), digest: searchDigest(query), randomDiary: rand() < randomChance ? randomDiaryEntry({ now }) : null };
-  const byId = new Map(g.nodes.map((n) => [n.id, n]));
+  // 自动召回复用同一份快照；可能写回的主动检索必须以磁盘现状为准。
+  const g = !reinforce && graph ? graph : loadGraph();
+  if (!g.nodes.length || !terms.length) return { nodes: [], diary: searchDiary(query), transcript: includeTranscript ? searchTranscript(query) : [], digest: searchDigest(query), randomDiary: rand() < randomChance ? randomDiaryEntry({ now }) : null };
+  // 直接命中和关联扩展共用有效节点集合；已纠正的节点也不能当跳板。
+  const byId = new Map();
+  for (const node of g.nodes) if (node && isUsable(node)) byId.set(node.id, node);
   const scores = new Map();
   const termCount = Math.max(1, Math.min(terms.length, 4));
-  for (const n of g.nodes) {
-    if (!isUsable(n)) continue; // 已取代/已纠正的断言不得作为正依据召回
+  for (const n of byId.values()) {
     const text = nodeText(n);
     let hit = 0;
     for (const t of terms) if (text.includes(t)) hit++;
@@ -598,7 +600,7 @@ export function recall(query, { limit = 4, reinforce = true, now = nowSec(), min
     for (const [id, s] of frontier) {
       for (const [a, b] of g.edges) {
         const otherId = a === id ? b : b === id ? a : null;
-        if (!otherId) continue;
+        if (otherId == null || !byId.has(otherId)) continue;
         const v = s * 0.6;
         if (v > (scores.get(otherId) ?? 0)) { scores.set(otherId, v); next.push([otherId, v]); }
       }
@@ -659,7 +661,7 @@ export function recall(query, { limit = 4, reinforce = true, now = nowSec(), min
     };
   });
   const randomDiary = rand() < randomChance ? randomDiaryEntry({ now }) : null;
-  return { nodes: nodesOut, diary: searchDiary(query), transcript: searchTranscript(query), digest: searchDigest(query), randomDiary };
+  return { nodes: nodesOut, diary: searchDiary(query), transcript: includeTranscript ? searchTranscript(query) : [], digest: searchDigest(query), randomDiary };
 }
 
 /** 养护：合并相似、淘汰低权重、限量。 */
@@ -978,9 +980,10 @@ export function stats() {
 /**
  * 2026-11-16（借鉴肥鱼）：按字符预算把候选条目打包进注入块。
  * 规则：有证据引用（refs）的优先（"证据与细节优先于主题相近的条目"），
- * 然后按传入顺序（调用方已按分数排好）；超预算就停，至少塞第一条。
+ * 默认至少保留首项；唤醒 strict 模式按正文去重，首项、来源和换行也计入硬上限。
  */
-export function packByBudget(entries, budget = 900) {
+export function packByBudget(entries, budget = 900, { strict = false } = {}) {
+  const seen = new Set();
   const list = Array.isArray(entries) ? entries.filter(Boolean) : [];
   const withRef = list.filter((e) => Array.isArray(e.refs) && e.refs.length);
   const noRef = list.filter((e) => !(Array.isArray(e.refs) && e.refs.length));
@@ -992,9 +995,15 @@ export function packByBudget(entries, budget = 900) {
     const base = String(e.text ?? "");
     if (!base) continue;
     const line = (Array.isArray(e.refs) && e.refs.length && lines.length < 3) ? base + "（来源：" + e.refs[0] + "）" : base;
-    if (lines.length > 0 && used + line.length > budget) { dropped += 1; continue; }
+    const cost = line.length + (strict && lines.length ? 1 : 0);
+    if ((strict || lines.length) && used + cost > budget) { dropped += 1; continue; }
+    if (strict) {
+      const key = String(e.content ?? base).trim().replace(/\s+/gu, ' ');
+      if (!key || seen.has(key)) { dropped += 1; continue; }
+      seen.add(key);
+    }
     lines.push(line);
-    used += line.length;
+    used += cost;
   }
   return { lines, used, dropped };
 }

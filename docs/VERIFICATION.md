@@ -1,4 +1,4 @@
-# 验证记录 · 2026-12-26
+# 验证记录 · 2026-12-27
 
 **公开副本的离线测试通过，维护者的运行实例也能列出 QQ 工具。** 这是两次不同的检查。没有用新克隆的公开副本登录 QQ，也没有从它发出消息。
 
@@ -12,11 +12,11 @@ if (!(Test-Path config.json)) { Copy-Item config.example.json config.json }
 npm run test:offline
 ```
 
-本次从 Git 索引导出公开文件，复制示例作为配置，复用已安装依赖的独立副本，使用 Node.js v24.22.1。没有重新从 npm 下载或验证全新安装。
+12 月 27 日从公开仓库的独立副本运行离线测试，使用示例配置、已安装依赖的副本及 Node.js v24.22.1。未验证全新安装。下表除离线入口外，其余各项保留 12 月 26 日的核对结果。
 
 | 检查 | 结果 |
 | --- | --- |
-| [离线入口](../scripts/run-public-tests.mjs) | 18/18 个测试文件退出码为 0，包括日记调度 13 项、语音加载等待 10 项 |
+| [离线入口](../scripts/run-public-tests.mjs) | 20/20 个测试文件退出码为 0。新增[唤醒上下文](../scripts/test-wake-context.mjs) 13/13 和[记忆状态](../scripts/test-memory-state.mjs) 15/15 |
 | 配置与入口 | 11 个已跟踪 JSON 可解析；QQ 预设包声明的 6 个补丁可解析；根包 11 条 npm 命令引用的脚本均存在 |
 | 本机文件隔离 | [忽略规则](../.gitignore)覆盖本机配置、角色、音频、面板令牌等 10 个抽检路径，未匹配到已跟踪的文件 |
 | [实例镜像](INSTANCE-PACK.md) | 外层 SHA-256 与文档一致。未重新导入 DSH，也未重新验证内层插件安装 |
@@ -25,9 +25,11 @@ npm run test:offline
 
 - [语音系统自检](../scripts/test-voice-system.mjs)还引用旧的语音 GUI、私有预设源和旧文档目录，不能用来验收公开版。当前语音范围见[语音说明](VOICE.md)。
 - `test-role-card.mjs`、`test-preset-prompt.mjs`、`test-private-chat-tool-trim.mjs` 依赖本机角色或原始预设。公开版只提供通用模板与[另写的角色示范](PERSONA-SAMPLE.md)。
-- `test-memory-state.mjs` 上次记录为 13/14，未在本轮重测；`npm run test:memory` 包含它，不能用离线套件的结果代替。`test-gallery-dedup.mjs` 也不在本轮测试内。
+- `test-gallery-dedup.mjs` 不在本轮测试内。
 
-## 维护实例的只读核对
+此前记忆状态测试的旧格式样本使用固定的远古时间戳，后来触发了自然冻结。现在用近期样本验证无 `status` 的记录仍可召回，另推进测试时钟一年，验证普通记忆冻结、核心记忆豁免。生产衰减阈值没有改。`npm run test:memory` 也已单独通过。
+
+## 维护实例的只读核对（2026-12-26）
 
 下表记录当时的状态，不是安装默认值。没有改动运行配置、重启服务或向 QQ 发送测试消息。
 

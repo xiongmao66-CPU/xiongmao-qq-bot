@@ -13,6 +13,8 @@ const tests = [
   'test-memory-due.mjs',
   'test-memory-time.mjs',
   'test-memory-provenance.mjs',
+  'test-memory-state.mjs',
+  'test-wake-context.mjs',
   'test-model-chain.mjs',
   'test-model-choice.mjs',
   'test-send-dedupe.mjs',

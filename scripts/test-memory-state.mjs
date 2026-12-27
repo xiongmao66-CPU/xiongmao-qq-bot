@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kunlan-memstate-'));
 process.env.QQ_BRIDGE_DATA = tmp;
+fs.writeFileSync(path.join(tmp,'config.json'), JSON.stringify({memory:{decay:{enabled:true},diaryDir:tmp}}));
 const DIR = path.join(tmp, '记忆');
 fs.mkdirSync(DIR, { recursive: true });
 
@@ -87,15 +88,31 @@ check('invalidate：数据仍留着（可回退）', () => {
   assert.ok(loadGraph().nodes.some((n) => n.id === wrong.node.id));
 });
 
-// 7. 向后兼容：老数据没有 status 字段
+// 7. 旧格式不等于陈年记忆。固定近期样本，避免因真实日期变化撞上冻结线。
+const recent = Math.floor(Date.now()/1000) - 60;
 fs.writeFileSync(path.join(DIR, 'mind_graph.json'), JSON.stringify({
   version: 1,
-  nodes: [{ id: 'legacy1', text: '老节点：熊猫爱喝热牛奶', level: 'important', tags: [], source: 'owner', created: 1, updated: 1, weight: 5, hits: 0 }],
+  nodes: [{ id: 'legacy1', text: '老节点：小满爱喝热牛奶', level: 'important', tags: [], source: 'owner', created: recent, updated: recent, weight: 5, hits: 0 }],
   edges: [],
 }, null, 1));
 check('老节点无 status → 视为 active 且能召回', () => {
   assert.equal(stateOf('legacy1'), 'active');
   assert.ok(recalled('热牛奶').includes('legacy1'));
+});
+
+// 旧格式仍受真实衰减约束。只推进本进程的测试时钟，不改变生产阈值。
+check('无状态旧节点仍是 active，长期未复习会冻结，核心节点豁免', () => {
+  const realNow = Date.now;
+  const node = loadGraph().nodes.find(n => n.id === 'legacy1');
+  const core = { ...node, id: 'legacy-core', level: 'core' };
+  fs.writeFileSync(mod.graphFile(), JSON.stringify({version:1, nodes:[node, core], edges:[]}));
+  try {
+    Date.now = () => Math.max(recent * 1000, Date.parse('2026-11-12T00:00:00+08:00')) + 365 * 86400000;
+    assert.equal(stateOf(node.id), 'active');
+    assert.equal(mod.strengthOf(node).frozen, true);
+    assert.equal(mod.strengthOf(core).frozen, false);
+    assert.deepEqual(recalled('热牛奶'), [core.id]);
+  } finally { Date.now = realNow; }
 });
 
 // 8. 去重不能把冻结节点并进正式记忆

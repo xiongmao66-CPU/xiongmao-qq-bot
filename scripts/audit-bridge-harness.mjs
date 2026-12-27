@@ -29,6 +29,7 @@ import * as presetPrompt from '../src/preset-prompt.js';
 import * as stateAcl from '../src/state-acl.mjs';
 import * as wakeRules from '../src/wake-rules.js';
 import * as diaryWake from '../src/diary-wake-schedule.js';
+import { packByBudget, isUsable } from '../src/memory-graph.js';
 import { unwrap, createTurnCollector } from '../src/dsh-client.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -226,18 +227,8 @@ export async function bridgeHarness({ config = {}, savedState, files = {}, globa
     isDuplicateSend, rememberSentText,
     shouldDailyReset, logicalDay, msUntilBoundary, resolveRotateThreshold, resolveDailyTokenLimit, isDailyTokenExceeded,
     recallMemory: () => ({ nodes: [], diary: [], transcript: [], digest: [], randomDiary: null }),
-    // 2026-11-16：注入层新用到的两个函数（VM 里给最小实现）
-    packByBudget: (entries, budget = 900) => {
-      const lines = [];
-      let used = 0;
-      for (const e of entries || []) {
-        const t = String(e && e.text || '');
-        if (lines.length > 0 && used + t.length > budget) continue;
-        lines.push(t);
-        used += t.length;
-      }
-      return { lines, used, dropped: 0 };
-    },
+    // 只复用纯函数，不让 VM 读取真实记忆。
+    packByBudget, isUsable,
     activeStances: () => [],
     rememberMemory: () => null,
     tokenizeMemory: () => [],

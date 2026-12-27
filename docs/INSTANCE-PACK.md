@@ -1,6 +1,6 @@
 # 实例镜像说明 · kl-1.0.0.dspack
 
-`distribution/kl-1.0.0.dspack` 是 DeepSeek Harness 导出的一份 profile 实例镜像（dspack v3），仓库原样保存，未修改、未重新打包。它记录导出那一刻的 profile 清单，不是可直接套用的运行配置；[配置示例](../config.example.json)和[架构说明](ARCHITECTURE.md)才是公开版可核对的行为来源。积分测算和六条省 token 做法另见 [TOKEN-COST.md](TOKEN-COST.md)。
+`distribution/kl-1.0.0.dspack` 是 DeepSeek Harness 导出的一份 profile 实例镜像（dspack v3），仓库原样保存，未修改、未重新打包。它记录导出那一刻的 profile 清单，不是可直接套用的运行配置；[配置示例](../config.example.json)和[架构说明](ARCHITECTURE.md)才是公开版可核对的行为来源。积分测算和七条省 token 做法另见 [TOKEN-COST.md](TOKEN-COST.md)。
 
 ## 文件校验
 
