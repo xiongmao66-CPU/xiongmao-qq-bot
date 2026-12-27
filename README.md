@@ -37,6 +37,8 @@
 
 [省 token 的做法和积分账单](docs/TOKEN-COST.md)里有[这次的对照数据](docs/TOKEN-COST.md#wake-context)。桥接文本按字符算，长会话压缩按 token 算，两个降幅不能相加，也不代表账单会按同样比例下降。
 
+2026-12-28 的第二轮把角色正文按受众投影，减少重复状态和提示文字。六组合成场景在固定角色与输入下，桥接唤醒文本减少 **11.5%–41.6%**，消息快照的序号、条数和哈希保持一致。这仍是 JavaScript 字符串长度，不是实际 token 或账单降幅，详见[第二轮对照](docs/TOKEN-COST.md)。
+
 ## 截图
 
 <img src="docs/screenshots/panel.png" width="860" alt="本地控制面板：连接状态、服务启停、数据入口和运维检查" />
@@ -49,13 +51,14 @@
 
 记忆星图把识海、日记、摘要等显示成一张按脑区分簇的网络。拖动可以旋转视角，点光点看详情，右侧列出实时事件。
 
-### 3D 小屋
 
-<img src="docs/screenshots/room-3d.png" width="860" alt="3D 小屋：房间、状态卡、互动按钮和刚刚发生的事件（示例数据）" />
+### 3D 小屋 · 海岸暖居
 
-3D 小屋把房间、她的状态和心情画在同一页。左侧是状态卡和互动按钮，右侧列出刚刚发生的事和动作按钮。
+<img src="docs/screenshots/room-coastal-overview.png" width="860" alt="海岸暖居：暖白与海绿色的现代客厅、卧室和厨房，虚构状态演示" />
 
-> 以上两张截图截自真实页面，但接口返回已替换为示例数据：人物「小满」「小鲸」、猫「团子」、记忆与事件均为虚构，不代表任何真实账号或聊天内容。
+3D 小屋把房间、她的状态和心情画在同一页。新版以暖白和海绿色为主，重做墙地材质、灯具、窗帘和家具细节，保留原户型和互动。更多画面：[客厅](docs/screenshots/room-coastal-living.png) · [夜景](docs/screenshots/room-coastal-night.png) · [手机视图](docs/screenshots/room-coastal-mobile.png) · [桌面界面](docs/screenshots/room-coastal-desktop.png)。设计与验证见[海岸暖居说明](docs/COASTAL-HOME.md)。
+
+> 以上截图截自实际页面，接口返回替换为虚构示例数据，不含真实账号、私人记忆或聊天内容。不同设备和画质下的光影与性能可能不同。
 
 ## 功能
 
@@ -149,6 +152,7 @@ npm run test:offline
 | 调声音、算成本 | [语音与设备要求](docs/VOICE.md) · [省 token 和积分测算](docs/TOKEN-COST.md) |
 | 长期运行 | [维护路线](docs/MAINTENANCE.md) · [单实例](docs/MAINTENANCE-SINGLE-INSTANCE.md) · [多实例](docs/MAINTENANCE-MULTI-INSTANCE.md) |
 | 排障、核对版本 | [故障手册](docs/PITFALLS.md) · [验证范围](docs/VERIFICATION.md) · [更新记录](docs/CHANGELOG.md) |
+| 小屋设计与界面 | [海岸暖居](docs/COASTAL-HOME.md) · [人格卡受众章节](docs/PERSONA-GUIDE.md) |
 
 ## 隐私与许可
 

@@ -8,6 +8,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { effectiveProfileDir, describeProfile } from './lib/dsh-profile.mjs';
+import { inspectBackup } from './lib/backup-window.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const results = [];
@@ -414,9 +415,11 @@ try {
 } catch (e) { warn('会话切换', `检查失败：${e.message}`); }
 
 try {
-  const day = new Date().toLocaleDateString('sv-SE').replace(/-/g, '');
-  fs.existsSync(path.join(ROOT, 'data', '备份', day)) ? ok('今日备份', day) : warn('今日备份', `${day} 还没有备份目录（5 点后首次扫描才建）`);
-} catch {}
+  const {day} = readJson(path.join(ROOT,'state','backup-last.json'));
+  const result = inspectBackup(ROOT,new Date(),day);
+  if (result.ok) ok('今日备份',result.detail);
+  else warn('今日备份',result.detail);
+} catch (error) { warn('今日备份','无法确认备份完成记录：' + error.message); }
 
 // ── 日志 / 临时目录 ───────────────────────────────────────
 try {

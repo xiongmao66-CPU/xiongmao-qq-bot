@@ -1,10 +1,10 @@
-# 验证记录 · 2026-12-27
+# 验证记录 · 2026-12-28
 
-**公开副本的离线测试通过，维护者的运行实例也能列出 QQ 工具。** 这是两次不同的检查。没有用新克隆的公开副本登录 QQ，也没有从它发出消息。
+**这一版的公开仓库副本通过了离线回归。** 29 个测试文件以 Node.js v24.22.1 运行、全部退出码为 0。此验证未登录真实 QQ、未启动维护实例、未从公开版发出任何消息。代码在这次公开同步前已在维护实例独立发布；公开版不作“部署后直接可用”的证明。
 
-## 在自己的电脑上复测
+## 复测方法
 
-在仓库根目录用 PowerShell 执行。先复制模板，因为 `test-v2-wait.mjs` 会读取本机配置的 `socialV2.wait.maxMs`。已有配置时不要覆盖；要复现实验，请用单独的副本。
+在克隆的仓库根目录用 PowerShell：
 
 ```powershell
 npm install
@@ -12,34 +12,31 @@ if (!(Test-Path config.json)) { Copy-Item config.example.json config.json }
 npm run test:offline
 ```
 
-12 月 27 日从公开仓库的独立副本运行离线测试，使用示例配置、已安装依赖的副本及 Node.js v24.22.1。未验证全新安装。下表除离线入口外，其余各项保留 12 月 26 日的核对结果。
+不要覆盖已有本机配置。`test-v2-wait.mjs` 会读当前配置的 `socialV2.wait.maxMs`；示例配置保留十分钟能力，维护实例实际是五分钟，请只对个人配置填写计划。公开副本测试使用已安装的依赖，其中 `js-yaml` 已在 [package.json](../package.json) 声明，但一个只装了部分依赖的旧副本必须补齐才能运行；本次在公开副本本地安装该已声明版本。未做全新系统上从零安装的端到端证明。
 
 | 检查 | 结果 |
 | --- | --- |
-| [离线入口](../scripts/run-public-tests.mjs) | 20/20 个测试文件退出码为 0。新增[唤醒上下文](../scripts/test-wake-context.mjs) 13/13 和[记忆状态](../scripts/test-memory-state.mjs) 15/15 |
-| 配置与入口 | 11 个已跟踪 JSON 可解析；QQ 预设包声明的 6 个补丁可解析；根包 11 条 npm 命令引用的脚本均存在 |
-| 本机文件隔离 | [忽略规则](../.gitignore)覆盖本机配置、角色、音频、面板令牌等 10 个抽检路径，未匹配到已跟踪的文件 |
-| [实例镜像](INSTANCE-PACK.md) | 外层 SHA-256 与文档一致。未重新导入 DSH，也未重新验证内层插件安装 |
+| [离线测试入口](../scripts/run-public-tests.mjs) | **29/29 个测试文件退出码 0**。原二十项仍为 20/20；九项新增/扩充后全部通过 |
+| 并发回执与角色受众 | [test-conversation-contract.mjs](../scripts/test-conversation-contract.mjs)：换受众、拒投与撤回、分页及并发新消息、迟到回执、贴吧同 ID 和收口重送 |
+| 记忆与日志预算 | [test-recall-contract.mjs](../scripts/test-recall-contract.mjs)：只读检索不写摘要、强化只动目标行、私有节点/陌生群过滤、完整条目限额、大序号只跳过连续已读区间、日志保留完整行 |
+| 时间与备份周期 | [test-time-awareness.mjs](../scripts/test-time-awareness.mjs) 13 项，含同日只写 HH:mm、跨午夜给日期；[test-backup-window.mjs](../scripts/test-backup-window.mjs) 覆盖月末/跨年/闰日、空文件及完成标记 |
+| MCP、角色及守卫 | [test-qq-model-view.mjs](../scripts/test-qq-model-view.mjs) 8 项含隔离子进程动态等待参数；[test-role-card.mjs](../scripts/test-role-card.mjs) 使用合成章节与公开示范卡，不读取私人角色；[test-tool-restrict-guard.mjs](../scripts/test-tool-restrict-guard.mjs) 5 项测试现行工具事件/批量两种契约与执行期拒绝 |
+| 小屋与投屏 | [test-room-state-contract.mjs](../scripts/test-room-state-contract.mjs) 2 项；[test-room-frame.mjs](../scripts/test-room-frame.mjs) 1 项；实际截图与完整机械交互来自维护环境，不随公开副本自动重跑 |
+| [公开截图](screenshots/room-coastal-overview.png) | 五张新版小屋图像从脱敏合成状态生成；PNG 尺寸为四张 1280×800 与一张 390×844。为外观和布局证据，不是在线证明 |
 
-不要把 `scripts/` 下所有文件当成这个测试集。部分脚本会访问真实服务，另一些针对早期的完整目录：
+### 测试没有覆盖什么
 
-- [语音系统自检](../scripts/test-voice-system.mjs)还引用旧的语音 GUI、私有预设源和旧文档目录，不能用来验收公开版。当前语音范围见[语音说明](VOICE.md)。
-- `test-role-card.mjs`、`test-preset-prompt.mjs`、`test-private-chat-tool-trim.mjs` 依赖本机角色或原始预设。公开版只提供通用模板与[另写的角色示范](PERSONA-SAMPLE.md)。
-- `test-gallery-dedup.mjs` 不在本轮测试内。
+- `npm run test:offline` 不包含真实 QQ、真实模型输出、计费、手机或网关连接。其他脚本有的会联络服务，不要将 `scripts/` 下每个文件当作离线回归。
+- [语音系统自检](../scripts/test-voice-system.mjs)仍依赖未随仓提供的语音 GUI/私有预设源与旧目录，不能用于验收公开版。当前范围见[语音说明](VOICE.md)；`tts-warmup-wait` 仅验证等待模块。
+- `test-preset-prompt.mjs`、`test-private-chat-tool-trim.mjs` 依赖本机预设或工具裁剪场景，不由公开套件运行；`test-gallery-dedup.mjs` 的旧脚本未纳入。角色/隐私规则之外的设置以现有公开示例和测试为准。
+- 公开贴吧工具不会自动取桥接缓存原文；[测试](../scripts/test-conversation-contract.mjs)在临时目录显式写入，不附真实聊天或词库。未执行真实群聊中的人物识别质量测量。
 
-此前记忆状态测试的旧格式样本使用固定的远古时间戳，后来触发了自然冻结。现在用近期样本验证无 `status` 的记录仍可召回，另推进测试时钟一年，验证普通记忆冻结、核心记忆豁免。生产衰减阈值没有改。`npm run test:memory` 也已单独通过。
+## 小屋实测来自哪里
 
-## 维护实例的只读核对（2026-12-26）
+维护环境用 Edge 渲染器与 RTX 5060，本地模拟状态与业务接口，只继续加载静态页面文件。标准画质、1280×800 下，普通界面绘制调用从 304 减到 228（约 −25%），36 个帧间隔中位数均为 10.0 ms、P95 均约 10.1 ms，不能据绘制次数推算帧率。手机与桌面控件相交在对应固定样例由有旧项变为无重叠；没有真实聊天发送。详见[海岸暖居说明](COASTAL-HOME.md)与[更新日志](CHANGELOG.md)。
 
-下表记录当时的状态，不是安装默认值。没有改动运行配置、重启服务或向 QQ 发送测试消息。
+## 维护实例发布时记录（不是全新公开克隆）
 
-| 项目 | 观察结果 | 与公开版的关系 |
-| --- | --- | --- |
-| 网关与 DSH | 桥接 `/api/status` 显示网关连接正常、账号在线、DSH 就绪，二代仿真未暂停 | 模板不带账号和访问凭据，空白名单不收消息 |
-| 私聊与群聊 | 主动开场已启用，分别指定私聊和群聊预设，当时角色处于静默模式 | 群聊配置存在不等于正在发言。检查模式和实际预设，不能只看插件目录 |
-| MCP | 8 个端点均响应 `tools/list`，合计 62 项，包含 `qq_send_message` | 是服务端目录总数，非单回合可见数。没有实际操作手机、游戏或第三方账号 |
-| [自由时间与日记](FREE-TIME.md) | 各自启用，逻辑日计数分别为 3 和 1，配置上限分别是 3 和 5 | 记录的是唤醒，不是完成活动或写入日记的次数 |
-| 本地向量服务 | 配置指向本机，健康接口就绪，512 维 | 服务代码随仓提供。没有复测本次召回质量 |
-| 语音 | 本机模型已加载，列出 6 种风格；合成限管理员私聊，普通 `sendVoice` 工具关闭 | 公开版只有已有音频发送、面板联动与等待模块。未复测真实聊天如何选风格 |
-
-[面板截图](screenshots/panel.png)来自[演示页](demo/panel.html)，不能当成服务在线的证据。[记忆星图](screenshots/brain-map.png)和[3D 小屋](screenshots/room-3d.png)截自真实页面，但接口返回替换为虚构示例数据，同样不能当成真实记忆、在线状态或已安装完整功能的证据。发布前还需单独核对暂存文件、截图、镜像和个人标识；通过离线测试不等于完成隐私审查。
+- 2026-12-28，维护环境先过隔离回归，再备份并应用；桥接与控制面板后台重载后，QQ 账号在线、桥接与宿主就绪、群聊保持静默。其余服务进程未重启，实际路径和账号信息不写入此公开仓。
+- 机器人健康体检在维护实例 43/43 通过。公开仓库没有实测自己的运行实例、真实语音合成或真人聊天。语音保护曾因维护机器内存压力触发；这不属于公开版离线测试，公开仓库也不随附该维护语音服务。
+- 项目代码与示例数据没有包含维护者的真实账号、记忆、日志、私人角色、运行密钥或参考音频。查看和使用截图时不要把图中角色状态当成真实消息。

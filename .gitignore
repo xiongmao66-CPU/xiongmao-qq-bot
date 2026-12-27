@@ -17,3 +17,7 @@ _tmp-edge-profile/
 _tmp/
 state/
 data/
+
+# optional tbgjx runtime state (explicitly passed text only; never commit)
+/skills/xiongmao-tbgjx/insult-quotes.json
+/skills/xiongmao-tbgjx/insult-rounds.json

@@ -574,7 +574,7 @@ export function recall(query, { limit = 4, reinforce = true, now = nowSec(), min
   const terms = tokenize(query);
   // 自动召回复用同一份快照；可能写回的主动检索必须以磁盘现状为准。
   const g = !reinforce && graph ? graph : loadGraph();
-  if (!g.nodes.length || !terms.length) return { nodes: [], diary: searchDiary(query), transcript: includeTranscript ? searchTranscript(query) : [], digest: searchDigest(query), randomDiary: rand() < randomChance ? randomDiaryEntry({ now }) : null };
+  if (!g.nodes.length || !terms.length) return { nodes: [], diary: searchDiary(query), transcript: includeTranscript ? searchTranscript(query) : [], digest: searchDigest(query, 2, { reinforce }), randomDiary: rand() < randomChance ? randomDiaryEntry({ now }) : null };
   // 直接命中和关联扩展共用有效节点集合；已纠正的节点也不能当跳板。
   const byId = new Map();
   for (const node of g.nodes) if (node && isUsable(node)) byId.set(node.id, node);
@@ -661,7 +661,7 @@ export function recall(query, { limit = 4, reinforce = true, now = nowSec(), min
     };
   });
   const randomDiary = rand() < randomChance ? randomDiaryEntry({ now }) : null;
-  return { nodes: nodesOut, diary: searchDiary(query), transcript: includeTranscript ? searchTranscript(query) : [], digest: searchDigest(query), randomDiary };
+  return { nodes: nodesOut, diary: searchDiary(query), transcript: includeTranscript ? searchTranscript(query) : [], digest: searchDigest(query, 2, { reinforce }), randomDiary };
 }
 
 /** 养护：合并相似、淘汰低权重、限量。 */
@@ -933,38 +933,35 @@ export function pickDigestLines({ digests = [], isGroup = false, sharePrivate = 
   return out;
 }
 
-export function searchDigest(query, limit = 2) {
+export function searchDigest(query, limit = 2, { reinforce = true } = {}) {
   const terms = tokenize(query).filter((t) => t.length >= 2);
   if (!terms.length) return [];
   let lines = [];
   try { lines = fs.readFileSync(digestFile(), 'utf8').split('\n').filter(Boolean); } catch { return []; }
   const hits = [];
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     let r;
     try { r = JSON.parse(line); } catch { continue; }
+    if (!r || typeof r.text !== 'string') continue;
     let score = 0;
-    for (const t of terms) if (String(r.text).includes(t)) score++;
-    if (score) hits.push({ score, r });
+    for (const term of terms) if (r.text.includes(term)) score++;
+    if (score) hits.push({ score, r, index });
   }
   hits.sort((a, b) => b.score - a.score || (b.r.at - a.r.at));
   const picked = hits.slice(0, limit);
-  // 记「被用到」：摘要和识海一样，靠命中次数/时间决定什么时候删。
-  if (picked.length) {
+  if (reinforce && picked.length) {
+    const now = Date.now();
+    for (const {index, r} of picked) {
+      lines[index] = JSON.stringify({...r, hits: (Number(r.hits) || 0) + 1, lastUsedAt: now});
+    }
+    const file = digestFile();
+    const tmp = file + '.' + process.pid + '.tmp';
     try {
-      const now = Date.now();
-      const byText = new Map(picked.map((h) => [h.r.text, h.r]));
-      const out = [];
-      for (const line of lines) {
-        let r;
-        try { r = JSON.parse(line); } catch { out.push(line); continue; }
-        if (byText.has(r.text)) {
-          r.hits = Number(r.hits || 0) + 1;
-          r.lastUsedAt = now;
-          out.push(JSON.stringify(r));
-        } else out.push(line);
-      }
-      fs.writeFileSync(digestFile(), out.join(String.fromCharCode(10)) + String.fromCharCode(10), 'utf8');
-    } catch {}
+      fs.writeFileSync(tmp, lines.join('\n') + '\n', 'utf8');
+      fs.renameSync(tmp, file);
+    } catch (err) {
+      console.warn('[digest] 更新命中计数失败：', err.code || err.name);
+    }
   }
   return picked.map((h) => ({ at: h.r.at, key: h.r.key, text: String(h.r.text).slice(0, 140) }));
 }

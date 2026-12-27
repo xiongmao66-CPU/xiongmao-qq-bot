@@ -28,6 +28,10 @@ import * as voiceLib from '../src/send-voice-lib.js';
 import * as presetPrompt from '../src/preset-prompt.js';
 import * as stateAcl from '../src/state-acl.mjs';
 import * as wakeRules from '../src/wake-rules.js';
+import * as wakeContext from '../src/core/wake-context.js';
+import { looksPrivateIntimate } from '../src/memory-graph.js';
+import * as conversationPolicy from '../src/core/conversation-policy.js';
+import * as roleCard from '../src/role-card.js';
 import * as diaryWake from '../src/diary-wake-schedule.js';
 import { packByBudget, isUsable } from '../src/memory-graph.js';
 import { unwrap, createTurnCollector } from '../src/dsh-client.js';
@@ -156,6 +160,7 @@ export async function bridgeHarness({ config = {}, savedState, files = {}, globa
     sendToQQ, sendStickerV2, handleIncoming, startConsoleServer, cfg, state, api, promptQueues,
     getSocialV2State, appendSocialV2Message, recordSentMessagesV2,
     buildWakePromptV2, buildWakeSnapshotV2, sendWakePromptV2, socialV2,
+    advanceReadAfterReply, restoreUnreadForPreempt,
     syncStickerLibrary, listStickersForV2, getStickerImageData,
     refreshMode, modeAllowed, trackTurnEvent, replayPendingWakeReasonsV2,
     collectors, setupSleepTimerV2,
@@ -198,7 +203,7 @@ export async function bridgeHarness({ config = {}, savedState, files = {}, globa
     SnowLumaWebSocketClient: FakeBot, text: (s) => s,
     discoverDshLaunchToken: () => '', unwrap, createTurnCollector,
     ...markdown, ...sensitive, ...wait, ...safeFetch, ...forward, ...slang, ...sticker,
-    ...modelPrices, ...tokenLedger, ...voiceLib, ...stateAcl, ...presetPrompt, ...wakeRules, ...diaryWake,
+    ...modelPrices, ...tokenLedger, ...voiceLib, ...stateAcl, ...presetPrompt, ...wakeRules, ...diaryWake, ...roleCard, ...conversationPolicy, ...wakeContext, looksPrivateIntimate,
     // 桥接的出图出口会调归一化（体积/动图抽帧）：VM 里必须能拿到这几个函数。
     normalizeImageForModel: mediaNormalize.normalizeImageForModel,
     sniffImage: mediaNormalize.sniffImage,

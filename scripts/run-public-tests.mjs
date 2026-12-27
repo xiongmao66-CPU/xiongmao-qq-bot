@@ -25,7 +25,17 @@ const tests = [
   'test-v2-wait.mjs',
   'test-hardening.mjs',
   'test-tts-warmup-wait.mjs',
-  'test-diary-wake-schedule.mjs'
+  'test-diary-wake-schedule.mjs',
+  // 2026-12-28: contracts, room state/frame tone, time and backup window.
+  'test-conversation-contract.mjs',
+  'test-recall-contract.mjs',
+  'test-role-card.mjs',
+  'test-qq-model-view.mjs',
+  'test-room-frame.mjs',
+  'test-room-state-contract.mjs',
+  'test-time-awareness.mjs',
+  'test-backup-window.mjs',
+  'test-tool-restrict-guard.mjs'
 ];
 let failed = 0;
 for (const t of tests) {

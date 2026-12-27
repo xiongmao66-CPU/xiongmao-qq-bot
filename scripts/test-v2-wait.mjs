@@ -2,13 +2,13 @@
 // 验证：
 // 1. looksLikeUnfinished 能识别常见“话说一半”的结尾；
 // 2. 已说完的句子不会被误判；
-// 3. 配置允许 5~10 分钟的长等待（maxMs >= 600000）；
+// 3. 默认示例保留 10 分钟能力；现场按当前配置验证能否实际完成沉睡前观察；
 // 4. 提供了可用的催话短句。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  looksLikeUnfinished,
+  looksLikeUnfinished, waitPolicy,
   UNFINISHED_PROMPT_REPLIES,
   END_ROUND_WAIT_MIN_MS,
   END_ROUND_WAIT_MAX_MS
@@ -71,11 +71,18 @@ for (const text of finishedCases) {
   assert(looksLikeUnfinished(text) === false, `已说完/普通判定 false: ${JSON.stringify(text)}`);
 }
 
-// 3. 配置允许长等待
+// 3. 示例和实际运行配置分别校验
 try {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
-  const maxMs = Number(cfg.socialV2?.wait?.maxMs) || 0;
-  assert(maxMs >= END_ROUND_WAIT_MAX_MS, `wait.maxMs=${maxMs} >= 600000`);
+  const sample = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8'));
+  assert(Number(sample.socialV2?.wait?.maxMs) >= END_ROUND_WAIT_MAX_MS, '示例保留 600000ms 长等待能力');
+  const {minMs, maxMs, defaultMs, observationMs, reachable} = waitPolicy(cfg.socialV2);
+  assert(Number(cfg.socialV2?.wait?.maxMs) === maxMs && minMs <= defaultMs && defaultMs <= maxMs, '配置上限有效且默认时长可达');
+  assert(reachable, '当前观察窗口必须可达：' + observationMs + 'ms，最大 ' + maxMs + 'ms');
+  const invalid = {wait:{maxMs:90000},wake:{preSleepWaitMs:90001}};
+  assert(!waitPolicy(invalid).reachable, '超过硬上限一毫秒必须被识别');
+  assert(waitPolicy({...invalid,wake:{preSleepWaitMs:90000}}).reachable, '刚好等于上限时能完成观察');
+  assert(waitPolicy({}).maxMs===600000 && waitPolicy({}).observationMs===300000, '未配置时保留历史默认值');
 } catch (error) {
   console.error('❌ 读取 config.json 失败:', error.message);
   failed = 1;

@@ -1164,7 +1164,7 @@ export function advanceHomeState(input, now = Date.now(), env = {}) {
       changed = true;
     }
     if (state.asleep && inBed) {
-      if (state.lamp) { state.lamp = false; changed = true; }
+      // Entering sleep turns the lamp off once; subsequent explicit choices survive ticks.
       if (state.kind !== 'sleep') { setActivity(state, 'sleep', '睡着了', 'lie', 0.52, 180); changed = true; }
     }
   }
@@ -1602,7 +1602,7 @@ export function homeView(state, now = Date.now(), env = {}) {
     },
     emotion,
     env: {
-      lamp: s.lamp && !asleep,
+      lamp: s.lamp,
       night,
       sky: skyOf(hour),
       unread: Math.max(0, Number(env.unread) || 0),

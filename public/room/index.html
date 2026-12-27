@@ -317,7 +317,7 @@
     .tv-quote{top:58px; font-size:13px}
   }
 
-  /* 房间私聊：独立会话，不经过 QQ */
+  /* 房间聊天：合并行为由本机面板配置决定。 */
   .chat-toggle{
     position:fixed; right:20px; bottom:100px; z-index:44;
     border:1px solid rgba(255,255,255,.16); border-radius:12px;
@@ -356,10 +356,11 @@
     .room-chat{right:10px; left:10px; bottom:122px; width:auto; height:54vh}
   }
 </style>
+<link rel="stylesheet" href="./coastal.css">
 <link rel="stylesheet" href="./garden.css">
 </head>
 <body>
-<canvas id="scene"></canvas>
+<canvas id="scene" aria-label="3D 小屋，拖动旋转、滚轮缩放，双击复位"></canvas>
 
 <div id="hud">
   <header class="top">
@@ -367,7 +368,7 @@
       <div class="mark"><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><path d="M4 19c0-5 4.2-9 9.5-9 4.4 0 7.6 2.5 8.9 5.6 1-.9 2.3-1.4 3.6-1.4-1 1.3-1.4 2.6-1.3 4 2.4.6 4.2 2.4 4.3 4.8-2.4-.4-4.5.3-6.1 1.9-2 2-4.9 2.8-8.4 2.8C8.2 27.7 4 24.2 4 19Z" fill="#dbeeff"/><path d="M12 16.5a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Z" fill="#1d3350"/><path d="M4.6 17.6c-1.5 0-2.7-.9-3.4-2.2 1.6-.2 2.9.3 3.9 1.4" stroke="#dbeeff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></div>
       <div>
         <h1>3D 小屋</h1>
-        <p>一间会自己过日子的房子</p>
+        <p>海岸居所 · 日常</p>
       </div>
     </div>
     <div class="chips">
@@ -386,7 +387,7 @@
     </div>
   </header>
 
-  <aside class="panel her-panel">
+  <aside class="panel her-panel" id="roomStatus">
     <div class="panel-head"><span class="room" id="roomName">客厅</span><span class="head-right"><span class="emotion" id="emotionChip"></span><span class="clock" id="clock">--:--</span></span></div>
     <p class="activity" id="activity"><span class="spot" id="spotLabel"></span><span id="activityText">正在推门进去…</span></p>
     <div class="mood" id="mood">
@@ -408,7 +409,7 @@
     <div class="affection"><span>和小屋的亲近</span><span><b id="affection">—</b> · <span id="affStage">刚搬进来</span></span></div>
   </aside>
 
-  <aside class="panel events-panel">
+  <aside class="panel events-panel" id="roomEvents">
     <h3>刚刚发生</h3>
     <ul id="events"><li class="empty">她还在安顿，等一会儿。</li></ul>
   </aside>
@@ -431,6 +432,11 @@
     </div>
   </aside>
 
+  <nav class="drawer-nav" aria-label="房间工具">
+    <button type="button" data-drawer="status" aria-expanded="false" aria-controls="roomStatus">状态</button>
+    <button type="button" data-drawer="actions" aria-expanded="false" aria-controls="petActions">动作</button>
+    <button type="button" data-drawer="events" aria-expanded="false" aria-controls="roomEvents">动态</button>
+  </nav>
   <div class="cam-bar">
     <div class="seg" id="cams">
       <button data-cam="overview" class="active">俯瞰</button>
@@ -445,7 +451,7 @@
     <div class="tv-companion-tools">
       <label class="tv-companion-size">大小 <input id="tvCompanionSize" type="range" min="160" max="520" step="10" value="320" aria-label="调整小蓝鱼陪伴层大小"></label>
       <button id="tvCompanionBubbleBtn" type="button" title="让左下角的小蓝鱼用气泡说她对电视内容的看法">气泡 关</button>
-      <button id="tvCompanionShotBtn" type="button" title="截取当前电视画面，让她看一眼并说看法">截屏</button>
+      <button id="tvCompanionShotBtn" type="button" title="只在本机分析当前明暗与色调，不上传画面">看色调</button>
     </div>
     <div id="tvCompanionBubble" class="tv-companion-bubble" hidden></div>
     <video id="tvCompanionVideo" src="./assets/pet/idle.webm" poster="./assets/pet/idle.png" muted loop playsinline preload="auto"></video>
@@ -458,11 +464,11 @@
     <button id="tvControlBtn" type="button" title="把鼠标操作转发到抖音标签页（需要投屏控制扩展）">控制</button>
     <button id="tvFollowBtn" type="button" title="让小蓝鱼跟过来，在画面左下角陪你一起看电视">跟随一起看</button>
     <button id="tvWatchBtn" type="button" title="让她去电视前陪你一起看">一起看</button>
-    <button id="tvOpinionBtn" type="button" title="让她对正在看的视频发表观后感">观后感</button>
+    <button id="tvOpinionBtn" type="button" title="根据当前帧的色彩与明暗，在本机给出一句反馈">画面感受</button>
     <button id="tvStopBtn" type="button" title="停止投屏">关电视</button>
   </div>
   <div id="tvQuote" class="tv-quote" hidden></div>
-  <button id="chatToggle" class="chat-toggle" type="button" title="和房间里的小蓝鱼聊天（房间私聊，不经过 QQ）">和她聊聊</button>
+  <button id="chatToggle" class="chat-toggle" type="button" title="和她聊天（可能同步 QQ 私聊）">和她聊聊</button>
   <aside id="roomChat" class="room-chat" hidden aria-label="房间私聊">
     <header><b>和房间里的小蓝鱼聊聊</b><button id="chatClose" type="button" title="收起">×</button></header>
     <div id="chatLog" class="chat-log"></div>
@@ -470,7 +476,7 @@
       <input id="chatInput" maxlength="500" autocomplete="off" placeholder="想和她说点什么…">
       <button id="chatSend" type="submit">发送</button>
     </form>
-    <p class="chat-note">房间私聊 · 同一角色与心情 · 不经过 QQ</p>
+    <p class="chat-note">房间消息可能同步到 QQ 私聊，请留意发送结果</p>
   </aside>
 
   <div id="bubble"></div>

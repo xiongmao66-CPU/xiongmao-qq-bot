@@ -19,6 +19,7 @@ import { z } from 'zod';
 // 在 MCP 里拦会连「安全拒绝理由」都拿不到，反而让模型无法把话说清楚。
 import { SENSITIVE_RE } from './sensitive.js';
 import { serializeModelData } from './qq-model-view.js';
+import { waitPolicy } from './v2-wait.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -294,6 +295,10 @@ async function legacyReadToolAllowed() {
 }
 
 export function createServer() {
+const timing = waitPolicy(getConfig().socialV2);
+const sleepHint = timing.enabled
+  ? '收尾前按当前唤醒提示观察：qq_wait_for_messages(timeoutMs=' + timing.observationMs + ')。canSleepNow=true 才收尾；有人发言先看 newMessages，参与回复后需重新观察。以运行时 hint 为准。'
+  : '当前未启用沉睡前强制观察。';
 const server = new McpServer({ name: 'snowluma-safe', version: '0.2.1-r1' });
 
 // ── 工具开关必须在**注册期**生效，而不是只在校验期 ──────────────────────────
@@ -893,7 +898,7 @@ server.tool(
 
 server.tool(
   'qq_mark_read',
-  '将指定会话已查看的未读消息标记为已读。throughSeq 使用最近读取结果的 readThroughSeq，避免清除读取后才到达的新消息；省略 throughSeq 会按旧行为清空当前全部未读，因此推荐始终带上水位。注意：每次设置潜水/下一次唤醒前，桥接要求先用 qq_wait_for_messages(timeoutMs=300000) 完成一次沉睡前观察：5 分钟内没人说话可 mark_read 收尾沉睡；期间有人发新消息则先查看 newMessages，判断不需要你参与也可直接 mark_read 收尾；若你参与了回复，则下次想睡需重新等待观察窗口。',
+  '标记当前会话已读。throughSeq 传实际读到的 readThroughSeq；省略会清空新到消息。' + sleepHint,
   {
     key: z.string().describe('会话 key，格式 group:群号 或 private:QQ号'),
     token: z.string().optional().describe('会话令牌（见唤醒提示中的【会话令牌】）'),
@@ -911,7 +916,7 @@ server.tool(
 
 server.tool(
   'qq_set_wake_config',
-  '设置指定会话的二代唤醒配置：mode/无限期或有限时间/提前唤醒条件（@、名字、关键词、提问、拍一拍、概率、anyMessage、指定成员）。triggers.speakerIds 是可选的“指定群友发言唤醒”：填一个或多个群友 QQ 号后，只要其中任意一位在群里发言就会唤醒你；不设置则不启用。适合在等某个人回复、或某人反应慢怕错过时使用。triggers.poke 开启后，群里有人拍一拍（包括拍你或拍别人）会唤醒你。注意：每次设置潜水/下一次唤醒前需先用 qq_wait_for_messages(timeoutMs=300000) 完成一次沉睡前观察：5 分钟内没人说话可设置并沉睡；期间有人发新消息则先查看 newMessages，判断不需要你参与可直接设置并沉睡；若你参与了回复，则下次想睡需重新等待观察窗口。',
+  '设置唤醒方式、期限和提前唤醒条件。triggers.speakerIds 为指定群友发言，poke 包括拍别人；throughSeq 只确认读到的水位。' + sleepHint,
   {
     key: z.string().describe('会话 key，格式 group:群号 或 private:QQ号'),
     token: z.string().optional().describe('会话令牌（见唤醒提示中的【会话令牌】）'),
@@ -1059,12 +1064,12 @@ if (cfg.socialV2?.tools?.sendPoke !== false) {
 
 server.tool(
   'qq_wait_for_messages',
-  '等待分两种用途。首答前已读消息、只想确认有没有补充：用 purpose="reply"，按最后来信时间补足 quietMs 静默，已安静足够就立即返回；读取/思考时新到的消息也会返回，新消息重算静默。timeoutMs 是最长预算，不要求等满；预算到但 quiet=false 不代表对方已说完。此用途绝不代替沉睡前观察。等对方继续说、等回复或睡前观察：用默认 purpose="messages"；先等新消息，收到后才按 quietMs 等静默，没有新消息会等到 timeoutMs，单传 quietMs 不会缩短总等待。静默下限由后台配置，默认 10000ms。**返回里的 canSleepNow / countsAsObservation / hint 直接告诉你现在能不能收尾、该用多大的 timeoutMs——照它做，不要反复试**：canSleepNow=true 就可以直接 mark_read / set_wake_config；false 时按 hint 给的 timeoutMs 一次等满（更短的等待不算沉睡前观察，满足不了闸门）。直接看 newMessages、unreadCount 和 readThroughSeq，返回消息无需重复查询；仍有未展示未读才补读。决定潜水/收尾时才用默认用途加 timeoutMs=300000 完成沉睡前观察，不能把 5 分钟观察放在首答之前；短等待不能代替。全程无人说话返回 preSleepWaitSatisfied=true；观察期间来了新消息返回 preSleepWaitObserved=true，读后不需参与可收尾，参与回复则下次收尾重新观察。；如果这次调用报 Connection closed / unknown tool，说明本轮被打断，不要重试、也不要换名字重试，直接收尾等下次唤醒。',
+  '首答确认补充用 purpose="reply"，从末条来信算 quietMs，够静立即回，新消息重新计时；quiet=false 不代表说完，短静默绝不替代沉睡观察。默认 messages 先等新消息再等静默，没消息会等到 timeoutMs。已给的消息不重复查；按 unreadCount 和 readThroughSeq 补读。' + sleepHint + '检查 countsAsObservation / preSleepWaitSatisfied / preSleepWaitObserved。观察不放在首答前；Connection closed 或 unknown tool 表示本轮被打断，不重试。',
   {
     key: z.string().describe('会话 key，格式 group:群号 或 private:QQ号'),
     token: z.string().optional().describe('会话令牌（见唤醒提示中的【会话令牌】）'),
     purpose: z.enum(['messages', 'reply']).optional().describe('默认 messages：等新消息/回复/睡前观察；reply：回复前短静默，计入最后来信后已过去的时间，绝不授予睡前观察资格'),
-    timeoutMs: z.number().optional().describe('等待预算毫秒数，默认 30000、最大 600000；reply 达到静默即返回，不必等满；沉睡前观察用 messages 并传 300000'),
+    timeoutMs: z.number().optional().describe('预算毫秒：默认 ' + timing.defaultMs + '，最大 ' + timing.maxMs + (timing.enabled ? '；沉睡观察用 messages 并传 ' + timing.observationMs : '')),
     minNewMessages: z.number().optional().describe('仅 messages 用途：至少等到多少条新消息才进入静默窗口，默认 1；reply 用途会忽略它'),
     quietMs: z.number().optional().describe('静默窗口毫秒数，建议 10000~12000；reply 从最后来信开始计时，messages 只在等到新消息后计时；后台默认至少 10000')
   },

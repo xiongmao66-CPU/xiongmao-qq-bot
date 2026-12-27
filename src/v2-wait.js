@@ -25,3 +25,16 @@ export const UNFINISHED_PROMPT_REPLIES = ['什么', '啥', '你说啊', '然后�
 // 建议的“结束前再等一轮”的等待时长范围（毫秒）。
 export const END_ROUND_WAIT_MIN_MS = 5 * 60 * 1000;
 export const END_ROUND_WAIT_MAX_MS = 10 * 60 * 1000;
+
+// END_ROUND_WAIT_* are template recommendations, not a live timeout.
+// Derive both model instructions and the long-poll guard from the same settings.
+export function waitPolicy(social = {}) {
+  const wait = social?.wait ?? {}, wake = social?.wake ?? {};
+  const ms = (value, fallback) => Number.isFinite(Number(value)) && Number(value) > 0 ? Math.round(Number(value)) : fallback;
+  const minMs = Math.max(100, ms(wait.minMs, 5000));
+  const maxMs = Math.max(minMs, ms(wait.maxMs, END_ROUND_WAIT_MAX_MS));
+  const defaultMs = Math.min(maxMs, Math.max(minMs, ms(wait.defaultMs, 30000)));
+  const observationMs = ms(wake.preSleepWaitMs, END_ROUND_WAIT_MIN_MS);
+  return {minMs, maxMs, defaultMs, observationMs, enabled:wake.preSleepWaitEnabled !== false,
+    reachable:wake.preSleepWaitEnabled === false || observationMs <= maxMs};
+}

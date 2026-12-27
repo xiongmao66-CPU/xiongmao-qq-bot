@@ -153,9 +153,10 @@ test('MCP validates/forwards read watermarks and wait purposes against an isolat
     // live config or user runtime state are copied into this test fixture.
     fixture = await fs.mkdtemp(path.join(ROOT, '.tmp-model-view-test-'));
     await fs.mkdir(path.join(fixture, 'src'));
-    await Promise.all(['mcp-snowluma-safe.js', 'qq-model-view.js', 'sensitive.js'].map((name) =>
+    await Promise.all(['mcp-snowluma-safe.js', 'qq-model-view.js', 'sensitive.js', 'v2-wait.js'].map((name) =>
       fs.copyFile(path.join(ROOT, 'src', name), path.join(fixture, 'src', name))));
-    await fs.writeFile(path.join(fixture, 'config.json'), JSON.stringify({ consolePort: api.address().port }));
+    await fs.writeFile(path.join(fixture, 'config.json'), JSON.stringify({ consolePort: api.address().port,
+      socialV2:{wait:{defaultMs:16000,maxMs:280000},wake:{preSleepWaitMs:91000}} }));
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [path.join(fixture, 'src', 'mcp-snowluma-safe.js')], cwd: fixture, stderr: 'pipe'
@@ -163,6 +164,12 @@ test('MCP validates/forwards read watermarks and wait purposes against an isolat
     client = new Client({ name: 'qq-model-view-test', version: '1.0.0' });
     await client.connect(transport);
     const listed = await client.listTools();
+    for (const name of ['qq_wait_for_messages','qq_mark_read','qq_set_wake_config']) {
+      const tool = listed.tools.find(t => t.name === name);
+      assert.match(tool.description, /timeoutMs=91000/);
+      assert.doesNotMatch(tool.description, /timeoutMs=300000/);
+      if (name === 'qq_wait_for_messages') assert.match(tool.inputSchema.properties.timeoutMs.description,/16000.*280000.*91000/);
+    }
     for (const name of ['qq_mark_read', 'qq_set_wake_config']) {
       const schema = listed.tools.find((tool) => tool.name === name).inputSchema;
       assert.equal(schema.properties.throughSeq.type, 'integer');

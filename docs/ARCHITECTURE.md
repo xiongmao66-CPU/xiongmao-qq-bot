@@ -15,10 +15,12 @@
 | 接网关、指定模型、设置白名单 | [配置模板](../config.example.json) → 本机 `config.json` | 顶层 `agentPreset` 是普通聊天用的预设。二代仿真另读 `socialV2.agentPreset` |
 | 区分私聊与群聊 | [QQ 预设](../plugins/qq-agent-presets/presets/) · [模式控制台](../plugins/qq-mode-console/) | 维护环境用 `qq-chat-v2` 和 `qq-chat-v2-group`。模板未指定 `socialV2.agentPresetGroup`；需要分开时先注册群聊预设，再填这个字段，核对实际工具权限 |
 | 换角色 | [人格卡指南](PERSONA-GUIDE.md) · [解析器](../src/role-card.js) | 在本机 `roles/` 放 Markdown 卡片，选择角色后检查与预设的说话规则是否冲突 |
+| 核对投递和唤醒预算 | [会话策略](../src/core/conversation-policy.js) · [唤醒快照](../src/core/wake-context.js) | 只在对应会话确认已接收且仍有效的范围；自动回忆不写摘要，明确强化才更新所选行。角色标题可标 `〔仅本人〕`、`〔群聊〕`，子节继承；权限仍由工具守卫决定 |
 | 调主动行为 | [唤醒规则](../src/wake-rules.js) · [自由时间与日记](FREE-TIME.md) | 主动开场、自由活动、写日记是不同的触发路径 |
 | 查记忆来源 | [识海](../src/memory-graph.js) · [衰减](../src/memory-decay.js) · [关系](../src/relations.js) | `data/` 保存业务数据，`state/` 保存运行状态与日志。压缩会话不等于清空长期记忆 |
 | 调整模型开销 | [模型链](../src/model-chain.js) · [轮换与预算](../src/session-reset.js) · [测算](TOKEN-COST.md) | 备用模型、轮换与预算要看实际配置，不能从模块存在推断已开启 |
 | 查看或管理 | [控制面板](../launcher/) · [静态页面](../public/) | 桥接提供 `/brain`、`/room/`、`/tbgjx`；面板是另一个进程 |
+| 3D 房屋与投屏 | [海岸暖居说明](COASTAL-HOME.md) · [房间状态](../src/home-state.js) · [本地取色](../public/room/frame-tone.js) | `/room/` 提供房间、状态和交互。手动开灯不会被睡眠心跳或旧状态回包覆盖。取色只在本机读取可见像素，不识别剧情、不上传截图 |
 | 找测试与历史版本 | [离线入口](../scripts/run-public-tests.mjs) · [归档目录](../archive/README.md) | `scripts/` 还包含会连接真实服务的运维脚本。旧路由和旧可视化在归档中，不是当前入口 |
 
 ## 端口与启动条件
@@ -73,7 +75,7 @@
 | gallery | [图库](../src/mcp-gallery.js) | 存取图片 |
 | memory | [记忆](../src/mcp-memory.js) | 识海、关系和知识 |
 | phone | [手机](../src/mcp-phone.js) | 依赖已授权的 ADB 设备 |
-| tbgjx | [贴吧素材](../src/mcp-tbgjx.js) | 管理语料 |
+| tbgjx | [贴吧素材与回合记录](../src/mcp-tbgjx.js) | 查参考素材；显式记录原话、按群与发送者区分、结束本轮。公开桥接不自动采集聊天原文 |
 
 [路由表](../src/mcp-http-host.js)列出桥接能提供的服务；[现场核对](VERIFICATION.md)记录部署端能列出的工具。两者都不能代替会话里的实际工具清单。直接用浏览器 GET 访问这些无状态端点会返回 405，应由 MCP 客户端执行 `tools/list`。
 

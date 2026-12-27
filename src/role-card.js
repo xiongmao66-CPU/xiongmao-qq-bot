@@ -43,6 +43,8 @@ function stripModeTags(heading) {
 export function parseRoleSections(text) {
   const sections = [];
   let current = null;
+  const parents = [];
+  const audiencePattern = /〔(仅本人|群聊)〕/gu;
   for (const line of String(text ?? '').split('\n')) {
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (!heading) {
@@ -53,8 +55,13 @@ export function parseRoleSections(text) {
       current.lines.push(line);
       continue;
     }
-    const title = stripModeTags(heading[2]);
-    current = { mode: detectMode(heading[2]), heading: title, lines: [`${heading[1]} ${title}`] };
+    const level = heading[1].length;
+    while (parents.length && parents.at(-1).level >= level) parents.pop();
+    const audiences = new Set(parents.at(-1)?.audiences || []);
+    for (const tag of heading[2].matchAll(audiencePattern)) audiences.add(tag[1] === '仅本人' ? 'owner' : 'group');
+    parents.push({ level, audiences });
+    const title = stripModeTags(heading[2].replace(audiencePattern, ''));
+    current = { mode: detectMode(heading[2]), audiences: [...audiences], heading: title, lines: [heading[1] + ' ' + title] };
     sections.push(current);
   }
   return sections;
@@ -64,10 +71,11 @@ export function parseRoleSections(text) {
  * 取出某次仿真真正要注入的人格文本（已去掉模式标记）。
  * @param {'v1'|'v2'} mode
  */
-export function selectRoleText(text, mode) {
+export function selectRoleText(text, mode, audience = 'preview') {
   const want = mode === 'v1' ? 'v1' : 'v2';
   return parseRoleSections(text)
     .filter((section) => section.mode === 'all' || section.mode === want)
+    .filter(section => audience === 'preview' || (section.audiences || []).every(a => a === audience))
     .map((section) => section.lines.join('\n'))
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')

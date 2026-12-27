@@ -1,0 +1,45 @@
+/* Sea glass, linen and walnut. One scrolling toolbar leaves the scene unobstructed. */
+:root{--ink:#f8f4ec;--muted:#bdc9c2;--line:#fcf5df2e;--card:rgba(23,39,40,.9);--card-solid:#182929;--accent:#a9dfd1;--accent-2:#ffcc95;--ok:#9ce5c6;--shadow:0 14px 35px #172a2726,0 2px 5px #0a17192b;--edge:18px}
+body{background:#bbc9c6}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ffd494;outline-offset:2px}
+.top{padding:14px var(--edge);gap:16px;align-items:center;background:linear-gradient(#0e2325a8,transparent);pointer-events:none!important}
+.brand{flex:none;gap:10px;text-shadow:0 1px 6px #18313499}.brand h1{font-size:18px}.brand p{color:#f1f3ed;letter-spacing:.1em}
+.brand .mark{background:linear-gradient(145deg,#497e79,#174844);border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff38}
+.chips{flex-wrap:nowrap;min-width:0;width:max-content;overflow-x:auto;overflow-y:hidden;justify-content:flex-start;padding:5px;gap:6px;pointer-events:auto;scrollbar-width:thin;touch-action:pan-x;overscroll-behavior-x:contain}
+.chip{flex:none;white-space:nowrap;border-radius:12px;padding:8px 11px;min-height:36px;line-height:1.15;color:var(--ink);background:#172f30db}
+.chip.mode{padding:4px}.chip.mode button{min-height:28px;border-radius:8px;opacity:.88}.chip.mode button.on{background:#f8f4e924;opacity:1}
+.chip.active,.chat-toggle.open,.seg button.active,.drawer-nav button[aria-expanded=true]{background:#b4e1d4;color:#153735;border-color:transparent;box-shadow:none}
+#qqChip:not(.online) .dot{background:#e1ac76}#qqChip.online .dot{background:var(--ok)}
+.panel,.pet-actions,.seg,.room-chat,.chat-toggle,.drawer-nav{background:var(--card);color:var(--ink);box-shadow:var(--shadow);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(18px)}
+.her-panel,.events-panel{top:89px}.her-panel{left:var(--edge);width:256px;max-height:calc(100dvh - 215px);overflow:auto}.events-panel{right:var(--edge);width:230px;max-height:calc(42dvh - 85px)}
+.pet-actions{right:var(--edge);bottom:152px;max-height:calc(58dvh - 169px)}
+.panel-head .room{font-size:14px;font-weight:600;letter-spacing:.075em}.seg button{border-radius:11px}
+.act,.pet-action,.rooms button{color:#f2f4ee;border-radius:10px;background:#f6fff80c}.rooms button{background:#152f30e6}
+.act:hover,.pet-action:hover,.rooms button:hover,.chip:hover,.chat-toggle:hover{color:white;background:#335c57;border-color:#9dd5c8}
+.events-panel li,.seg button,.chat-note{color:#e1eae4}.chat-note{font-size:11px}.chat-toggle{border-radius:12px;background:#204743;min-height:36px}
+.bar i{background:#a5dbc2}.bar.hunger i{background:#eabc82}.bar.thirst i{background:#92ccdc}
+#hud > .foot,#hud > .hint,#hud > #bubble,#hud > #toast,#hud > .info.hide,#hud > #talk:not(.show){pointer-events:none}
+#hud > .foot a{pointer-events:auto}
+#hud:has(.rooms.show) > .foot,#hud:has(.rooms.show) > .hint{visibility:hidden}
+#hud > .cam-bar{z-index:8}
+.rooms:not(.show){display:none}.drawer-nav{display:none}.cam-bar{max-width:min(72vw,780px)}.rooms.show{max-width:100%;overflow-x:auto;flex-wrap:nowrap;justify-content:flex-start;touch-action:pan-x}.rooms button{white-space:nowrap;flex:none;min-height:32px}
+#hud .top .chips::-webkit-scrollbar,.rooms::-webkit-scrollbar{height:4px}
+#hud .top .chips::-webkit-scrollbar-thumb,.rooms::-webkit-scrollbar-thumb{background:#36565391;border-radius:8px}
+@media(max-width:900px),(max-height:620px){
+  :root{--edge:10px;--safe:max(env(safe-area-inset-bottom),8px)}
+  .top{padding:8px 6px;gap:4px}.brand{padding-left:5px}.brand .mark{width:33px;height:33px}.brand p{display:none}.brand h1{font-size:14px}
+  .chips{gap:5px}.chip{font-size:12px;min-height:39px}.seg button,.drawer-nav button{min-height:38px;font-size:13px}
+  .cam-bar{bottom:calc(var(--safe) + 55px);gap:5px;max-width:96vw;width:max-content}.rooms.show{max-width:94vw}
+  .drawer-nav{display:flex;position:absolute;bottom:var(--safe);left:50%;transform:translateX(-50%);padding:3px;gap:3px;width:min(360px,94vw);padding-right:90px;justify-content:space-evenly}
+  .drawer-nav button{border:0;border-radius:11px;background:none;color:var(--ink);flex:1;cursor:pointer;white-space:nowrap;padding:0 5px}
+  .chat-toggle{right:max(calc(50% - 176px),calc(3vw + 4px));bottom:calc(var(--safe) + 4px);height:38px;width:82px;padding:0 4px}
+  .her-panel,.pet-actions,.events-panel{display:none;position:absolute;top:auto;bottom:calc(var(--safe) + 151px);left:50%;right:auto;transform:translateX(-50%);width:min(420px,94vw);max-height:min(48dvh,calc(100dvh - 226px));padding:12px;overflow:auto;touch-action:pan-y}
+  #hud[data-open=status] .her-panel{display:flex}#hud[data-open=actions] .pet-actions,#hud[data-open=events] .events-panel{display:block}
+  .actions,.pet-action-grid{grid-template-columns:repeat(3,1fr)}.actions .act,.pet-action{min-height:37px;font-size:12px}
+  .mood{display:grid;grid-template-columns:1fr}.her-panel .affection{display:flex}
+  .room-chat{bottom:calc(var(--safe) + 56px);height:min(62dvh,500px);left:50%;right:auto;width:min(94vw,410px);transform:translateX(-50%)}
+  .hint,.foot{display:none}#talk{bottom:calc(var(--safe) + 90px)}
+  body.garden-open .drawer-nav{display:none}
+}
+@media(max-width:560px){.brand>div:nth-child(2){display:none}}
+@media(prefers-reduced-motion:reduce){#hud *,#loading{transition:none!important;animation:none!important}}

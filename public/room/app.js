@@ -2,6 +2,7 @@
 // 事实/行为在 src/home-state.js；这里只读快照、画房间、处理相机与交互。
 import * as THREE from './vendor/three.module.js';
 import { createWorld } from './world.js';
+import { frameTone } from './frame-tone.js';
 import { SpriteActor, CLIPS } from './actor.js';
 import { createGardenClient } from './garden-client.js';
 import { createGardenWorld } from './garden-world.js';
@@ -86,7 +87,7 @@ renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-if ('useLegacyLights' in renderer) renderer.useLegacyLights = false;
+
 
 const world = createWorld(renderer, { quality: tier });
 
@@ -96,7 +97,7 @@ const world = createWorld(renderer, { quality: tier });
 // 每帧绘制次数能降一个数量级。跳过：墙（cutaway 靠改 visible）、天空/地面/海、热点、屏幕、
 // 实例化网格、透明材质。
 function mergeStaticScene() {
-  const skip = new Set([world.actor, world.sky, world.ceiling, world.ground, world.sea, world.tvScreen, world.deskScreen]);
+  const skip = new Set([world.actor, world.sky, world.ceiling, world.ground, world.sea, world.tvScreen, world.deskScreen, world.memoryMesh, ...world.clockHands]);
   const buckets = new Map();
   let candidates = 0;
   world.scene.traverse((o) => {
@@ -178,7 +179,7 @@ let tvControlOn = false;
 let tvFollowOn = false;
 let tvCompanionSize = Math.max(160, Math.min(520, Number(localStorage.getItem('home-tv-companion-size')) || 320));
 let tvBubbleOn = localStorage.getItem('home-tv-bubble') === '1';
-let tvOpinionBusy = false;
+let tvSample = null, lastTvTone = '';
 let tvOpinionTimer = 0;
 let tvOpinionWarmup = 0;
 let tvBubbleTimer = 0;
@@ -268,44 +269,15 @@ function showTvCompanionBubble(text) {
   if (tvBubbleTimer) clearTimeout(tvBubbleTimer);
   tvBubbleTimer = setTimeout(() => { bubble.hidden = true; tvBubbleTimer = 0; }, 14_000);
 }
-function captureTvFrame() {
-  const video = ($('tvOverlayVideo')?.videoWidth ? $('tvOverlayVideo') : tvVideoEl);
-  if (!video || !video.videoWidth || video.readyState < 2) return '';
-  const maxW = 1280;
-  const scale = Math.min(1, maxW / video.videoWidth);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-  try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch { return ''; }
-  return canvas.toDataURL('image/jpeg', 0.82);
-}
-async function requestTvOpinion(manual = false) {
-  if (tvOpinionBusy) return;
-  if (!tvStream || !tvFollowOn) { if (manual) toast(!tvStream ? '先打开电视投屏' : '先让她跟随一起看'); return; }
-  if (!manual && document.hidden) return;
-  const image = captureTvFrame();
-  if (!image) { if (manual) toast('电视画面还没准备好'); return; }
-  tvOpinionBusy = true;
-  if (manual && tvBubbleOn) showTvCompanionBubble('……让我看看。');
-  try {
-    const response = await fetch(api('/api/tv/opinion'), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ image })
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.ok === false) throw new Error(data.error || `HTTP ${response.status}`);
-    const reply = String(data.reply || '').trim();
-    if (!reply) throw new Error('她没说出看法');
-    showTvCompanionBubble(reply);
-    if (manual && !tvBubbleOn) toast(`她：${reply.slice(0, 90)}`);
-  } catch (error) {
-    if (manual) toast(`她没看清：${error?.message || error}`);
-  } finally {
-    tvOpinionBusy = false;
-  }
+function requestTvOpinion(manual = false) {
+  if (!tvStream || !tvFollowOn) { if (manual) toast('请先投屏并开启跟随'); return; }
+  if (!manual && (document.hidden || !tvBubbleOn || state?.her?.asleep)) return;
+  const sample=videoOpinionLine();
+  if (!sample) { if (manual) toast('当前画面还看不清'); return; }
+  if (!manual && sample.key===lastTvTone) return;
+  lastTvTone=sample.key;
+  if (tvBubbleOn) showTvCompanionBubble(sample.text);
+  else if (manual) toast(sample.text);
 }
 function syncTvOpinionTimer() {
   if (tvOpinionTimer) { clearInterval(tvOpinionTimer); tvOpinionTimer = 0; }
@@ -383,6 +355,7 @@ function applyTvCastChip() {
 }
 
 function stopTvCast(message) {
+  tvSample = null; lastTvTone = '';
   if (tvStream) {
     const stream = tvStream;
     tvStream = null;
@@ -630,6 +603,7 @@ function updateModelQualityChip() { updateRenderQualityChip(); }
 function applyRenderQuality(level, { announce = false } = {}) {
   const cfg = RQ_CFG[level] || RQ_CFG.balanced;
   rqLevel = level;
+  world.quality = level;
   ratio = cfg.ratio;                       // 拖动降档以它为基准
   try { renderer.setPixelRatio(cfg.ratio); } catch {}
   try {
@@ -641,7 +615,8 @@ function applyRenderQuality(level, { announce = false } = {}) {
     }
     renderer.shadowMap.needsUpdate = true;
   } catch {}
-  try { world.scene.environment = cfg.env ? (world.envTexture || null) : null; } catch {}
+  world.syncReflection();
+  if (state?.her) world.updateEnvironment({hour:envHour(state.hour),lamp:lampOn(),asleep:state.her.asleep,kind:state.her.kind});
   try { localStorage.setItem('roomQuality', level); } catch {}
   updateRenderQualityChip();
   if (announce) toast('画质：' + cfg.label);
@@ -1159,12 +1134,9 @@ function onClick(e) {
 // ── 数据 / 表现 ───────────────────────────────────────────────────────────
 let state = null;
 let roomView = null;
-// 2026-12-02 (user fix): 她 21 点后在睡眠时段，服务端 home-state.js 会把 lamp 强制改回 false
-// （原 `if (s.asleep) s.lamp = false;`），于是点「开灯」按钮文字不变、场景也不亮。
-// 服务端已改为开关优先，但面板进程缓存了旧模块、不重启不生效。
-// 这里再记一份「用户显式选择的灯态」：非 null 时优先于服务端返回的 env.lamp。
-// world.updateEnvironment 仍会在她睡着时压到 55% 亮度，不刺眼。
-let lampIntent = null;
+// An action takes precedence over an earlier poll. Only confirmed state drives the lamp.
+let stateRevision = 0;
+let pollController = null;
 
 // 2026-12-03（用户指示「取消固定时间的状态」）：白天锁定已撤销，恢复按服务端真实时钟走昼夜。
 // 保留 DAYLOCK_HOUR 这个名字但恒为 null —— 这样三处 updateEnvironment 的 envHour(...) 调用
@@ -1369,7 +1341,7 @@ function floorPointAt(e) {
 
 // 2026-12-02 (user fix): 生效灯态——用户显式选择优先，否则用服务端的。
 function lampOn() {
-  if (lampIntent !== null) return lampIntent;
+
   return state?.env?.lamp !== false;
 }
 
@@ -1381,7 +1353,8 @@ function applyState(next) {
     world.updateEnvironment({
       hour: envHour(next.hour), lamp: lampOn(), asleep: next.her.asleep, kind: next.her.kind
     });
-    world.setClock?.(next.hour || 0, 0);
+    const hour=envHour(Number(next.hour) || 0);
+    world.setClock(Math.floor(hour), Math.round((hour % 1) * 60));
     if (next.her.walking && Array.isArray(next.her.route) && next.her.route.length > 1) {
       walkPredict = {
         points: next.her.route,
@@ -1470,7 +1443,7 @@ function renderHUD() {
     ...memTopics.slice(-3).map((t) => String(t.text || '')).filter(Boolean),
     ...((roomView?.notes || []).slice(-2).map((n) => n.text))
   ];
-  if (memLines.length) world.setMemoryNotes(memLines);
+  world.setMemoryNotes(memLines);
   updateRoomsUI();
 }
 
@@ -1481,9 +1454,12 @@ function escapeHtml(s) {
 function updateRoomsUI() {
   const boxes = state?.layout?.rooms || [];
   const el = $('rooms');
-  if (!el.dataset.built) {
-    el.dataset.built = '1';
-    el.innerHTML = boxes.map((r) => `<button data-room="${r.id}">${r.name}</button>`).join('');
+  const signature=JSON.stringify(boxes.map(({id,name})=>[id,name]));
+  if (el.dataset.rooms !== signature) {
+    el.dataset.rooms = signature;
+    el.replaceChildren(...boxes.map(({id,name})=>{
+      const b=document.createElement('button'); b.type='button';b.dataset.room=id;b.textContent=name;return b;
+    }));
     el.querySelectorAll('button[data-room]').forEach((b) => {
       b.addEventListener('click', () => {
         if (b.dataset.room === 'garden') { window.__ensureGarden?.().setOpen(true); return; }
@@ -1663,8 +1639,13 @@ function playPetAction(clip, label) {
 async function act(action, extra = {}) {
   if (pendingAction) return;
   pendingAction = action;
+  stateRevision++;
+  pollController?.abort();
+  const controller = new AbortController();
+  const deadline = setTimeout(()=>controller.abort(), 10000);
   try {
     const res = await fetch(withToken('/api/home/act'), {
+      signal: controller.signal,
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ action, ...extra })
@@ -1673,7 +1654,7 @@ async function act(action, extra = {}) {
     if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
     if (data.changed === false) { toast(state?.her?.asleep ? '她睡着了，先叫醒她再点' : '这里去不了，换块地面试试'); return; }
     if (data.home) applyState(data.home);
-    else await poll();
+    else await poll(true);
     const reactionText = data.event?.reaction;
     if (reactionText) setBubble(reactionText, 3800);
     const msg = { pet: '她眯起眼睛，尾巴晃了一下', feed: '小鱼干被她叼走了', water: '她捧着杯子小口喝', play: '她被逗笑了', talk: '这句话贴到墙上了', sleep: '灯关了，她钻进被窝', wake: '她揉着眼睛坐起来', lamp: '灯换了状态', command: '她朝那边走过去', go: '她朝你指的地方走过去', place: '她乖乖落在你放下的地方' }[action];
@@ -1682,6 +1663,7 @@ async function act(action, extra = {}) {
   } catch (error) {
     toast(`没接上：${error.message}`);
   } finally {
+    clearTimeout(deadline);
     pendingAction = '';
   }
 }
@@ -1732,13 +1714,31 @@ function setBubble(text, ms = 4500) {
   bubbleUntil = Date.now() + ms;
 }
 
+// One sheet at a time on a narrow screen. Controls keep their existing IDs.
+const drawers = [...document.querySelectorAll('[data-drawer]')];
+function showSheet(name = '') {
+  $('hud').dataset.open = name;
+  for (const b of drawers) b.setAttribute('aria-expanded', String(b.dataset.drawer === name));
+}
+for (const b of drawers) b.addEventListener('click', () => {
+  if (chatOpen) setRoomChatOpen(false);
+  showSheet($('hud').dataset.open === b.dataset.drawer ? '' : b.dataset.drawer);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('hud').dataset.open) {
+    drawers.find(b=>b.dataset.drawer===$('hud').dataset.open)?.focus(); showSheet();
+  }
+});
+$('chatToggle').addEventListener('click',()=>showSheet());
+canvas.addEventListener('pointerdown',()=>showSheet(),{passive:true});
+
 // 按钮
 document.querySelectorAll('[data-act]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const a = btn.dataset.act;
     if (a === 'talk') { openTalk(); return; }
     if (a === 'sleep') { act(lastSleep ? 'wake' : 'sleep'); return; }
-    if (a === 'lamp') { const want = !lampOn(); lampIntent = want; act('lamp', { on: want }); return; }
+    if (a === 'lamp') { act('lamp', {on: !lampOn()}); return; }
     act(a);
   });
 });
@@ -1823,31 +1823,25 @@ function focusTvCompanion() {
 }
 
 function videoOpinionLine() {
-  const mood = Number(state?.emotion?.mood);
-  const high = [
-    '这个好看，再看一个嘛。',
-    '画面好漂亮，我记住了。',
-    '你挑的？那我也觉得好看。'
-  ];
-  const mid = [
-    '嗯，还行，挺下饭的。',
-    '这个节奏有点慢，不过陪你看看。',
-    '刚刚那个转场挺有意思。'
-  ];
-  const low = [
-    '有点吵……我靠一会儿。',
-    '这个我不太懂，但你喜欢就好。',
-    '看一会儿就好，别熬太晚。'
-  ];
-  const pool = Number.isFinite(mood) && mood >= 70 ? high : Number.isFinite(mood) && mood < 38 ? low : mid;
-  return pool[Math.floor(Math.random() * pool.length)];
+  const video = $('tvOverlayVideo')?.videoWidth ? $('tvOverlayVideo') : tvVideoEl;
+  if (!video?.videoWidth || video.readyState < 2) return null;
+  try {
+    if (!tvSample) {
+      const c=document.createElement('canvas');c.width=48;c.height=27;
+      tvSample=c.getContext('2d',{willReadFrequently:true});
+    }
+    tvSample.drawImage(video,0,0,48,27);
+    return frameTone(tvSample.getImageData(0,0,48,27).data);
+  } catch { tvSample=null; return null; }
 }
 
 function showVideoOpinion() {
   if (!tvStream) { toast('先把抖音投到电视上，再看观后感'); return; }
   if (state?.her?.asleep) { toast('她睡着了，先叫醒她'); return; }
   const mood = Number(state?.emotion?.mood);
-  const line = videoOpinionLine();
+  const sample = videoOpinionLine();
+  if (!sample) { toast('当前画面还看不清'); return; }
+  const line = sample.text;
   opinionClip = Number.isFinite(mood) && mood >= 70 ? 'react_happy' : Number.isFinite(mood) && mood < 38 ? 'idle_look' : 'react_shy';
   opinionUntil = Date.now() + 7000;
   lastOnceKey = '';
@@ -2103,21 +2097,29 @@ if (charMode === '3d') actor.setVisible(false);
 applyCharVisibility();
 
 // ── 轮询 ──────────────────────────────────────────────────────────────────
-async function poll() {
-  if (requestInFlight) return;
+async function poll(force = false) {
+  if (requestInFlight || (pendingAction && !force)) return;
+  const revision = stateRevision;
+  const controller = new AbortController();
+  const deadline = setTimeout(()=>controller.abort(), 6500);
+  pollController = controller;
   requestInFlight = true;
   try {
-    const res = await fetch(withToken('/api/home/state'), { cache: 'no-store' });
+    const res = await fetch(withToken('/api/home/state'), {cache:'no-store',signal:controller.signal});
     const data = await res.json();
+    if (revision !== stateRevision) return;
     if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
     applyState(data);
     $('qqChip').classList.add('online');
   } catch (error) {
+    if (revision !== stateRevision) return;
+    $('qqChip').classList.remove('online');
     $('qqText').textContent = '连不上桥接';
     if (!state) {
       $('activityText').textContent = '桥接还没起来，先把房间亮着。';
     }
   } finally {
+    clearTimeout(deadline); pollController = null;
     requestInFlight = false;
   }
 }
@@ -2133,7 +2135,8 @@ applyRenderQuality(rqLevel);
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.06, (now - prevT) / 1000);
+  const elapsed = Math.max(0,(now - prevT) / 1000);
+  const dt = Math.min(.06, elapsed);
   prevT = now;
   gardenController?.tick(now);
   updateOpenView(dt);
@@ -2159,7 +2162,7 @@ function frame(now) {
       if (!dragging && !placeHold) syncCharacter();
     }
     lastBackView = backNow;
-    world.updateCutaway(camera.position, new THREE.Vector3(displayPos[0], 1, displayPos[1]), VIEW.mode !== 'first' && VIEW.mode !== 'eyes');
+
     const facing = (her.facing || 0) * Math.PI / 180;
     gardenController?.updateCharacter(dragging || placeHold || VIEW.mode === 'eyes' ? { ...her, gardenWork: null } : her, { x: displayPos[0], y: her.elev || 0, z: displayPos[1] }, facing);
     // run_hurry 原片是“朝左跑”：只有侧面跑时按屏幕横向速度决定是否镜像；
@@ -2230,20 +2233,20 @@ function frame(now) {
 
   if (tvStream && tvMat) tvMat.emissiveIntensity = 0.95;
   renderer.render(scene, camera);
-  world.setClock?.(state?.hour || 0, 0);
+
 
   // 自适应：帧率低了降像素比，连续高了再升回来
-  fpsAcc += dt; fpsN += 1;
+  if (elapsed < 1 && elapsed > 0) { fpsAcc += elapsed; fpsN += 1; }
   // 2026-11-12：面板内已固定低像素比，别再跟着帧率反复改，反复 resize 本身就是卡顿源
-  if (fpsN >= 60 && now - lastAdapt > 8000 && !SHOT && !EMBEDDED) {
-    const fps = fpsN / fpsAcc;
+  if (fpsN >= 60 && now - lastAdapt > 8000 && !SHOT && !EMBEDDED && rqLevel === 'balanced' && !params.has('q')) {
+    const fps = fpsN / Math.max(.001, fpsAcc);
     fpsAcc = 0; fpsN = 0;
     lastAdapt = now;
-    if (fps < 42 && ratio > 1.0) {
-      ratio = Math.max(0.7, ratio - 0.2); // 2026-11-12：允许降到 0.7，dpr=1 的屏幕原来无余量
+    if (fps < 42 && ratio > 0.75) {
+      ratio = Math.max(0.75, ratio - 0.2); // 2026-11-12：允许降到 0.7，dpr=1 的屏幕原来无余量
       renderer.setPixelRatio(ratio);
-    } else if (fps > 57 && ratio < Math.min(devicePixelRatio || 1, 1.35)) {
-      ratio = Math.min(Math.min(devicePixelRatio || 1, 1.35), ratio + 0.1);
+    } else if (fps > 57 && ratio < RQ_CFG.balanced.ratio) {
+      ratio = Math.min(RQ_CFG.balanced.ratio, ratio + 0.1);
       renderer.setPixelRatio(ratio);
     }
   }
@@ -2281,7 +2284,7 @@ function gardenHomeAction(action) {
     return;
   }
   if (action === 'lamp') {
-    const wantLamp = !lampOn(); lampIntent = wantLamp; act('lamp', { on: wantLamp });
+    act('lamp', {on: !lampOn()});
     return;
   }
   act(action);
@@ -2297,8 +2300,12 @@ if (!SHOT) {
   // 首帧画出来之后再建，约 1 秒后补上。
   setTimeout(() => { try { window.__ensureGarden(); } catch {} }, 900);
   // 2026-11-12：入口叫「去星露谷」——点一下她往那边走，同时打开菜园（菜畦建模保留，不再当种地玩法）
-  $('gardenChip').addEventListener('click',()=>{ act('go',{room:'garden'}); window.__ensureGarden().toggle(); });
-  window.__gardenDebug=()=>gardenController.inspect();
+  $('gardenChip').addEventListener('click',()=>{
+    const garden = window.__ensureGarden();
+    if (!garden.isOpen) act('go',{room:'garden'});
+    garden.toggle();
+  });
+  window.__gardenDebug=()=>gardenController?.inspect() ?? {open:false, meshes:0};
 }
 
 // ── 启动 ──────────────────────────────────────────────────────────────────
@@ -2448,7 +2455,7 @@ async function boot() {
             camLook.set(tx, Math.max(0.85, eye - 0.18), tz);
           }
         }
-        world.updateCutaway(camPos, camLook, true);
+
       } else {
         camPos.set(6.3, 1.5, 5.0);
         camLook.set(6.3, 1.2, 2.0);
@@ -2487,7 +2494,7 @@ async function boot() {
           chibi.setPose({ pos: her.pos, elev: her.elev, pose: her.pose, kind: her.kind, walking: false, facing: her.facing, asleep: her.asleep, activity: her.activity });
           chibi.update(0.016, camera, { mode: 'overview', lookAtCamera: !her.gardenWork });
         }
-        world.updateCutaway(camera.position, new THREE.Vector3(her.pos[0], 1, her.pos[1]), true);
+
       }
     }
     renderer.shadowMap.needsUpdate = true;
@@ -2522,9 +2529,9 @@ async function boot() {
   camera.lookAt(camLook);
   renderer.render(scene, camera);
   setTimeout(() => $('loading').classList.add('hide'), 250);
-  setInterval(poll, 1200);
+  setInterval(() => { if (!document.hidden) poll(); }, 1200);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
-  if(params.get('garden')==='1') gardenController?.setOpen(true);
+  if(params.get('garden')==='1') window.__ensureGarden().setOpen(true);
   requestAnimationFrame(frame);
 
   // 2026-11-12：自适应画质。前 3 秒量帧率，低于 45 就降一档（像素比 + 阴影图），

@@ -1,9 +1,10 @@
-// 小蓝鱼的大平层 —— 表现层几何。
+// 3D 小屋 · 海岸暖居。静态户型与角色状态分离。
 //
 // 这一层只做一件事：把 home-state.js 的状态画出来。
 // 家具位置、站位、门洞尺寸与 src/home-state.js 的 HOME_LAYOUT 对齐（1 单位 = 1 米）。
 // 不在这里做行为决定，也不改任何状态。
 import * as THREE from './vendor/three.module.js';
+import { coastalInterior } from './coastal-interior.js';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -198,35 +199,23 @@ function furnitureSurfaces(M, quality) {
 }
 
 function woodFloorTexture() {
-  return canvasTex(1024, 1024, (ctx, w, h) => {
-    ctx.fillStyle = '#c9a97c';
-    ctx.fillRect(0, 0, w, h);
-    const plank = 128;
-    for (let y = 0; y < h; y += plank) {
-      const offset = (y / plank) % 2 ? 0 : 190;
-      for (let x = -offset; x < w; x += 360) {
-        const shade = 190 + Math.floor(rnd() * 32);
-        ctx.fillStyle = `rgb(${shade + 8},${Math.floor(shade * 0.78)},${Math.floor(shade * 0.52)})`;
-        ctx.fillRect(x, y, 358, plank - 2);
-        ctx.strokeStyle = 'rgba(88,58,32,.22)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x, y, 358, plank - 2);
-        // 木纹
-        for (let i = 0; i < 14; i++) {
-          ctx.strokeStyle = `rgba(100,64,32,${0.03 + rnd() * 0.05})`;
-          ctx.lineWidth = 1 + rnd() * 1.4;
-          ctx.beginPath();
-          const yy = y + 8 + rnd() * (plank - 16);
-          ctx.moveTo(x + 8, yy);
-          ctx.bezierCurveTo(x + 100, yy + rnd() * 6 - 3, x + 240, yy + rnd() * 8 - 4, x + 350, yy + rnd() * 4 - 2);
-          ctx.stroke();
+  // 18 cm European oak boards. Stagger the end joints; tile the left/right seam exactly.
+  const seed = rndFactory(8392);
+  return canvasTex(1024, 768, (ctx,w,h) => {
+    ctx.fillStyle='#937b5b'; ctx.fillRect(0,0,w,h);
+    for(let y=0;y<h;y+=48) {
+      const offset=Math.floor(seed()*344);
+      for(let x=-offset;x<w;x+=512){
+        const light=66+6*seed();
+        ctx.fillStyle='hsl(33,36%,'+light+'%)';ctx.fillRect(x,y,511,47.4);
+        for(let k=0;k<42;k++){
+          const b=y+3+seed()*41;
+          ctx.lineWidth=.45+seed();ctx.strokeStyle='rgba(103,68,43,'+(.02+seed()*.10)+')';
+          ctx.beginPath();ctx.moveTo(x,b);ctx.bezierCurveTo(x+105,b+seed()*7-3,x+342,b+seed()*6-3,x+510,b);ctx.stroke();
         }
       }
     }
-    // 整体压暗一点点
-    ctx.fillStyle = 'rgba(60,40,20,.04)';
-    ctx.fillRect(0, 0, w, h);
-  }, { repeat: [1.6, 1.1] });
+  }, {repeat:[4,3.125]});
 }
 
 function tileTexture(base, line, n = 4) {
@@ -387,44 +376,21 @@ function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
   if (line) ctx.fillText(line, x - maxWidth / 2, y);
 }
 
-// 2026-12-02（风格移植）：环境贴图（PMREM 用）的四段渐变，照 STYLE-SPEC §3 / three-app.js:51-75。
-// 关键在地平线亮带：45% #0a1420 → 55% #101a26 这段比上下都亮，金属件上那条水平反光就来自它；
-// 缺了这段，金属会退化成纯色块。最后叠一层极淡的青色径向光晕 rgba(120,220,255,.16)，
-// 只让法线朝上的面留一点冷调。整张是 512×256 等距圆柱，交给 PMREMGenerator 转 cubemap。
+// A light window band in the environment gives glazing and metals something to reflect.
 function envGradientTexture() {
-  return canvasTex(512, 256, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#03060b');
-    g.addColorStop(0.45, '#0a1420');
-    g.addColorStop(0.55, '#101a26');
-    g.addColorStop(1, '#020408');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-    const glow = ctx.createRadialGradient(w * 0.5, h * 0.59, 10, w * 0.5, h * 0.59, 260);
-    glow.addColorStop(0, 'rgba(120,220,255,.16)');
-    glow.addColorStop(1, 'rgba(120,220,255,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
+  return canvasTex(512,256,(ctx,w,h)=>{
+    const gradient=ctx.createLinearGradient(0,0,0,h);
+    for (const [at,color] of [[0,'#bbcfe4'],[.37,'#eee9df'],[.52,'#b8b3a9'],[.7,'#796453'],[1,'#58473a']]) gradient.addColorStop(at,color);
+    ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#fffdf5';for(const x of [35,72,328,365])ctx.fillRect(x,74,34,60);
   });
 }
-
-// 2026-11-12：背景改成按昼夜取的**纯色**（原来是一张 1024x512 的天空贴图，
-// 球面上会露出天/海的分界线，而且每次时间变化都要重画+重传整张纹理）。
-// 2026-12-02（风格移植）：四色按 STYLE-SPEC §2 压到 house 的暗底一族。
-// 依据 three-app.js:47（0x04070b 夜）/ :2547（0x0a1018 日）。room 室外视野更大，
-// 比 house 各抬 2~4 个色阶，否则天空球会和背景糊成一整块死黑、远山轮廓消失。
-// 2026-12-02（风格移植）：这张表是 scene.background 的真实来源 —— updateEnvironment 每帧用
-// skySolidHex(h) 覆盖背景，所以只改 world.js:501 的初始值会被冲掉（实测 18:00 背景是
-// 0x2a1e1c 暖棕，不是设定的 0x080c14）。四个时段统一压到 house 的深蓝黑基调，
-// 保留时段间的极轻微差异（夜间最暗、白天略提）以免完全失去时间感。
-// 2026-12-03（用户反馈夜晚感太重）：白天档由 0x080c14 提到 0x1a2533 —— 仍是深蓝灰，
-// 但已能一眼分出「这是白天」。夜间/黎明/黄昏保持原值。
-const SKY_SOLID = { night: 0x04070b, dawn: 0x0b1018, dusk: 0x0a0f1a, day: 0x1a2533 };
+const SKY_SOLID = { night: 0x182b44, dawn: 0xbcceda, dusk: 0xe7ad89, day: 0xb5d6e8 };
 export function skySolidHex(hour = 14) {
   const h = ((hour % 24) + 24) % 24;
-  if (h < 5 || h >= 21) return SKY_SOLID.night;
-  if (h < 7.5) return SKY_SOLID.dawn;
-  if (h < 17.5) return SKY_SOLID.day;
+  if (h < 5.2 || h >= 20.5) return SKY_SOLID.night;
+  if (h < 8) return SKY_SOLID.dawn;
+  if (h < 16.8) return SKY_SOLID.day;
   return SKY_SOLID.dusk;
 }
 
@@ -518,8 +484,8 @@ export function createWorld(renderer, { quality = 'balanced' } = {}) {
     tileKitchen: tileTexture('#e7e2d8', '#c8c0b2', 4),
     tileBath: tileTexture('#dfe5e5', '#b9c4c4', 5),
     tileBalcony: tileTexture('#cbbba4', '#a8937a', 5),
-    rugLiving: rugTexture('#8d9ba8', '#5d6b78', '#d9d2c4'),
-    rugBed: rugTexture('#b3a5a0', '#7c6d6b', '#e9dfd2'),
+    rugLiving: rugTexture('#d2c4aa', '#998967', '#f0e7da'),
+    rugBed: rugTexture('#c5b7a8', '#94867b', '#e7e1db'),
     note: noteTexture(),
     tv: screenTexture('tv'),
     desk: screenTexture('desk'),
@@ -527,41 +493,22 @@ export function createWorld(renderer, { quality = 'balanced' } = {}) {
   };
 
   const M = {
-    // 2026-12-02（风格移植）：整表按 STYLE-SPEC §5 从「明亮写实」改为「深色霓虹」。
-    // 三条依据：① rough 默认 0.85 → 0.5 量级（house three-app.js 材质默认 rough 0.5）；
-    // ② metal 默认 0 → 0.2~0.45（house 默认 0.45，墙/布面例外保持低金属）；
-    // ③ 墙/顶/地底色从米白/暖灰压到蓝黑灰，靠后面的霓虹线脚提亮。
-    // 注意：不能改成 transparent:true —— app.js:103 会让透明材质整体退出 mergeStaticScene。
-    wall: mat(0x2b3644, { roughness: 0.62, metalness: 0.18, env: 0.30 }),
-    wallWarm: mat(0x2e3742, { roughness: 0.64, metalness: 0.16, env: 0.26 }),
-    ceiling: mat(0x1a212b, { roughness: 0.72, metalness: 0.10, env: 0.18 }),
-    base: mat(0x151b23, { roughness: 0.55, metalness: 0.32, env: 0.35 }),
-    oak: mat(0x8a6742, { roughness: 0.52, metalness: 0.12, env: 0.40 }),
-    oakLight: mat(0xa17a50, { roughness: 0.54, metalness: 0.12, env: 0.40 }),
-    walnut: mat(0x4e3526, { roughness: 0.48, metalness: 0.14, env: 0.42 }),
-    darkWood: mat(0x33241a, { roughness: 0.5, metalness: 0.18, env: 0.38 }),
-    white: mat(0xb9c2cc, { roughness: 0.46, metalness: 0.22, env: 0.45 }),
-    cream: mat(0xa8b0ba, { roughness: 0.5, metalness: 0.18, env: 0.42 }),
-    linen: mat(0x8b94a0, { roughness: 0.72, metalness: 0.06, env: 0.32 }),
-    linenBlue: mat(0x5f7b96, { roughness: 0.7, metalness: 0.08, env: 0.36 }),
-    navy: mat(0x1c2a3d, { roughness: 0.56, metalness: 0.2, env: 0.4 }),
-    blue: mat(0x36608f, { roughness: 0.5, metalness: 0.2, env: 0.42 }),
-    teal: mat(0x2c5a58, { roughness: 0.52, metalness: 0.16, env: 0.4 }),
+    // Non-metallic architectural surfaces; coloured fabrics use a shared weave map.
+    wall: mat(0xe3dbcb,{roughness:.93,env:.27}), wallWarm: mat(0xe2cfb3),
+    ceiling: mat(0xf0ece3), base: mat(0x66574a),
+    oak: mat(0xb88961,{roughness:.54}), oakLight: mat(0xd3ae83,{roughness:.6}),
+    walnut: mat(0x80573e,{roughness:.47}), darkWood: mat(0x49362c,{roughness:.6}),
+    white: mat(0xf8f4eb,{roughness:.55}), cream: mat(0xdad4c5,{roughness:.62}),
+    linen: mat(0xe9dfcf), linenBlue: mat(0x849da3),
+    navy: mat(0x3d585e), blue: mat(0x47737d), teal: mat(0x46766f),
     brass: metal(0xc8a468, { roughness: 0.28, metalness: 0.95, env: 1.2 }),
     steel: metal(0xa8b4c0, { roughness: 0.22, metalness: 0.95, env: 1.2 }),
     black: mat(0x0d1014, { roughness: 0.4, metalness: 0.35, env: 0.5 }),
     dark: mat(0x171b21, { roughness: 0.46, metalness: 0.3, env: 0.48 }),
-    stone: mat(0x8f939b, { roughness: 0.34, metalness: 0.25, env: 0.6 }),
-    stoneDark: mat(0x4a4f57, { roughness: 0.38, metalness: 0.3, env: 0.55 }),
-    plant: mat(0x2f5c3c, { roughness: 0.66, metalness: 0.08, env: 0.3 }),
-    plantLight: mat(0x4a7d4c, { roughness: 0.66, metalness: 0.08, env: 0.3 }),
-    soil: mat(0x2a2118, { roughness: 0.9 }),
-    terracotta: mat(0x8a553f, { roughness: 0.62, metalness: 0.12, env: 0.38 }),
-    ceramic: mat(0x9fb4b8, { roughness: 0.18, metalness: 0.4, env: 0.9 }),
-    fabric: mat(0x646d78, { roughness: 0.76, metalness: 0.06, env: 0.3 }),
-    fabricBlue: mat(0x4a647f, { roughness: 0.74, metalness: 0.08, env: 0.34 }),
-    fabricCream: mat(0x9aa0a6, { roughness: 0.76, metalness: 0.06, env: 0.3 }),
-    fabricOchre: mat(0x8f6a3e, { roughness: 0.72, metalness: 0.08, env: 0.34 }),
+    stone: mat(0xd6cebf, {roughness:.44}), stoneDark: mat(0x706c62,{roughness:.42}),
+    plant: mat(0x385c3b), plantLight: mat(0x749452), soil: mat(0x392822),
+    terracotta: mat(0xb36647), ceramic: mat(0xf1e3c8,{roughness:.21,env:.58}),
+    fabric: mat(0xb8afa1), fabricBlue: mat(0x779799), fabricCream: mat(0xe4dac7), fabricOchre: mat(0xb67347),
     glass: new THREE.MeshPhysicalMaterial({
       // 2026-12-02（风格移植）：opacity 0.14 → 0.05（house 窗玻璃 0.035，§5）；
       // 深色底上过透的玻璃会变成一层灰膜，压到 0.05 才是"几乎只剩反光"的观感。
@@ -630,100 +577,8 @@ export function createWorld(renderer, { quality = 'balanced' } = {}) {
     if (world.ceiling) world.ceiling.visible = visible;
   };
   world.setLabelsVisible = (visible) => { world.labels.visible = visible; };
-  // 俯瞰时把挡在镜头和角色之间的墙变成半透明，像一个剖开的娃娃屋。
-  // 第一人称/她的视角保持实体墙，遮挡由 3D 深度自然处理。
-  // 2026-11-12：**去掉开墙（cutaway）机制**。墙永远是实体材质，不再随镜头角度变透明。
-  // 函数签名保持不变（app.js 每帧都会调），这样：
-  //   · 之前被判成"挡住视线"的墙，下一帧就被还原；
-  //   · 热重载/切视角时不会留下半透明的墙。
-  world.updateCutaway = () => {
-    for (const w of world.walls) {
-      if (w.mesh.material !== w.material) w.mesh.material = w.material;
-      if (w.mesh.castShadow !== true) w.mesh.castShadow = true;
-    }
-  };
-
-  // ───────────────────────────── 霓虹线脚层（2026-12-02 风格移植）─────────────
-  // 依据 STYLE-SPEC §5/§6：house 的"深色霓虹"主要不是光照，而是贴在结构线脚上的琥珀细线。
-  // 硬规则（§0 结论 4/5）：0xf0b878 只贴建筑/家具轮廓；0x67e8f9 只给屏幕/她/交互，不用于建筑。
-  // 写法固定 MeshBasicMaterial({color, transparent:true, opacity})，不用 AdditiveBlending、
-  // 不设 toneMapped:false，线厚 0.012，opacity 0.10~0.35。
-  // 2026-12-02：色值不再凭规范猜，改为对 cmp-vizh3d.png 三维视口做像素采样后的实测值。
-  // 采样结果（排除 HUD 与标签牌区域，步长 2px）：青色系最高频 #266e85（38,110,133）×437，
-  // 琥珀系最高频 #c6b08e（198,176,142）×36。即 house 用的是**低饱和暗青**与**暖灰金**，
-  // 而不是 three-app.js 源码里的 0x67e8f9 / 0xf0b878 原值 —— 那两个是 sRGB 线性色，
-  // 经 ACES tonemap + 暗底混合后落地就是这个观感。这里直接按落地值取。
-  // 2026-12-02（复核修复 S1）：此前这里写的是对参考截图采样到的「落地值」0xc6b08e / 0x266e85。
-  // 但 /room 与 /viz/house 两个页面都跑 ACES（app.js:83-84 ACESFilmic + exposure 1.04；
-  // viz/house/three-app.js:39-40 同为 ACES + 0.95）⇒ 用一个已经过 tonemap 的颜色再走一遍，
-  // 等于压暗两次：0xc6b08e 落地成灰米 #cdbfa5（饱和 0.34→0.19），0x266e85 落地成 #007692（亮度腰斩），
-  // 这正是复核报告实测「青色 0.717% vs 参考 4.868%、琥珀 13.4% vs 参考 1.97%」的成因。
-  // 改回 three-app.js 源码原值 + STYLE-SPEC.md:774 的规范值。
-  const NEON_AMBER = 0xf0b878;
-  const NEON_CYAN = 0x67e8f9;
-  const neonLine = (w, h, d, color, opacity) => new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })
-  );
-  // ① 墙顶霓虹：每段墙的顶面向内收 0.02，贴一条 0.012 厚的琥珀线
-  for (const w of world.walls) {
-    const m = w.mesh;
-    if (!m || !m.geometry) continue;
-    const p = m.geometry.parameters || {};
-    const len = (m.geometry.type === 'BoxGeometry') ? (w.axis === 'x' ? p.width : p.depth) : null;
-    if (!len || len < 0.25) continue;
-    const h = p.height || 0;
-    if (h < 0.8) continue;                    // 只给通高墙，矮挡边不贴
-    // 2026-12-02（复核修复 S2-d）：house 用青色标「内部分隔/结构」、琥珀标「建筑外轮廓」。
-    // 复核报告实测 room 四个区 cyan 都是 0.000%，这里按同一语义分色：贴外墙的顶线用琥珀，
-    // 室内隔断（她房间/卫生间/家政间的墙）顶线用青色。
-    const onEdge = (w.axis === 'x')
-      ? (Math.abs(m.position.z) < 0.25 || Math.abs(m.position.z - D) < 0.25)
-      : (Math.abs(m.position.x) < 0.25 || Math.abs(m.position.x - W) < 0.25);
-    const line = neonLine(w.axis === 'x' ? len - 0.03 : 0.012, 0.012, w.axis === 'x' ? 0.012 : len - 0.03,
-      onEdge ? NEON_AMBER : NEON_CYAN, onEdge ? 0.62 : 0.55);
-    line.position.copy(m.position);
-    line.position.y = h + 0.008;              // 墙顶之上
-    line.rotation.copy(m.rotation);
-    world.root.add(line);
-  }
-  // ② 家具顶沿：给每件家具的包围盒顶面贴一条琥珀细线（§6 说这是 80% 的霓虹感来源）
-  const bb = new THREE.Box3();
-  world.root.updateMatrixWorld(true);
-  const furnGroups = [];
-  world.root.traverse((o) => {
-    if (!o.isGroup) return;
-    if (o === world.labels || o === world.root) return;
-    let isFurn = false;
-    o.children.forEach((c) => { if (c.isMesh && c.geometry) isFurn = true; });
-    if (isFurn && o.children.length >= 2) furnGroups.push(o);
-  });
-  for (const g of furnGroups) {
-    bb.setFromObject(g);
-    const sx = bb.max.x - bb.min.x, sz = bb.max.z - bb.min.z, topY = bb.max.y;
-    if (sx < 0.12 || sz < 0.12) continue;
-    if (sx > 6 && sz > 6) continue;           // 整屋级不贴
-    if (topY < 0.12 || topY > 2.9) continue;
-    const line = neonLine(sx * 0.94, 0.012, 0.014, NEON_AMBER, 0.58);
-    line.position.set((bb.min.x + bb.max.x) / 2, topY + 0.007, bb.max.z - 0.012);
-    world.root.add(line);
-    // 2026-12-02（复核修复 S2）：侧沿原传 NEON_AMBER，与下面 ③ 的「青色细线」注释不一致；
-    // 改为青色，让每个有家具的房间都带一点冷光，补上复核实测「四区 cyan = 0.000%」的缺口。
-    const line2 = neonLine(0.014, 0.012, sz * 0.94, NEON_CYAN, 0.40);
-    line2.position.set(bb.max.x - 0.012, topY + 0.007, (bb.min.z + bb.max.z) / 2);
-    world.root.add(line2);
-  }
-  // ③ 地面轮廓冷光：沿楼板四周贴一圈 0.10 的青色细线（只给"边界"，不下压室内）
-  for (const [x, z, w2, d2] of [
-    [W / 2, 0.012, W - 0.06, 0.014], [W / 2, D - 0.012, W - 0.06, 0.014],
-    [0.012, D / 2, 0.014, D - 0.06], [W - 0.012, D / 2, 0.014, D - 0.06]
-  ]) {
-    // 2026-12-02（复核修复 S2）：地面轮廓本就是「冷光边界」，注释写青色，原代码误传琥珀。
-    const l = neonLine(w2, 0.006, d2, NEON_CYAN, 0.45);
-    l.position.set(x, 0.012, z);
-    world.root.add(l);
-  }
-  world.neon = { amber: NEON_AMBER, cyan: NEON_CYAN, count: world.root.children.length };
+  // Solid walls, no cutaway or per-frame material traversal.
+  coastalInterior(world,{box,cyl,addMesh,canvasTex,rndFactory});
 
   world.updateEnvironment = (opts = {}) => updateEnvironment(world, opts);
   world.setMemoryNotes = (lines) => setMemoryNotes(world, lines);
@@ -739,9 +594,7 @@ function buildShell(world, M, textures) {
 
   // 地板
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({
-    // 2026-12-02（风格移植）：rough 0.78 → 0.42、metal 0 → 0.28、env 0.18 → 0.55，
-    // 并把底色压到 0x6b5a48 让木纹在暗场里呈"打蜡反光"而不是一块亮面。
-    map: textures.wood, color: 0x6b5a48, roughness: 0.42, metalness: 0.28, envMapIntensity: 0.55
+    map: textures.wood, color: 0xf6f2eb, roughness: .56, metalness: 0, envMapIntensity: .32
   }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(W / 2, 0, D / 2);
@@ -755,17 +608,17 @@ function buildShell(world, M, textures) {
     t.repeat.set(repX, repY);
     t.colorSpace = THREE.SRGBColorSpace;
     // 2026-12-02（风格移植）：瓷砖同步压深提金属，避免暗场里地砖比墙还亮。
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshStandardMaterial({ map: t, color: 0x8a8478, roughness: 0.4, metalness: 0.24, envMapIntensity: 0.5 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshStandardMaterial({ map: t, color: 0xf4f1ea, roughness: 0.48, metalness: 0, envMapIntensity: 0.5 }));
     m.rotation.x = -Math.PI / 2;
     m.position.set((x0 + x1) / 2, 0.008, (z0 + z1) / 2);
     m.receiveShadow = true;
     p.add(m);
   };
   // 2026-11-12：厨房+餐厅已合并成一间，地砖铺满整块
-  tilePlane(0, 0, 4.2, 7.6, textures.tileKitchen, 4, 7);
-  tilePlane(10.8, 5.6, 13.2, 8.2, textures.tileBath, 2.6, 2.8);
-  tilePlane(8.4, 5.6, 10.8, 7.6, textures.tileKitchen, 2.4, 2.0);
-  tilePlane(0, 7.6, 8.2, 9.0, textures.tileBalcony, 8, 1.4);
+  tilePlane(0, 0, 4.2, 7.6, textures.tileKitchen, 1.75, 3.167);
+  tilePlane(10.8, 5.6, 13.2, 8.2, textures.tileBath, 1.6, 1.733);
+  tilePlane(8.4, 5.6, 10.8, 7.6, textures.tileKitchen, 1, .833);
+  tilePlane(0, 7.6, 8.2, 9.0, textures.tileBalcony, 3.28, .56);
 
   // 建筑外的屋顶/地面：让大平层落在土地上，而不是浮在海面
   const ground = new THREE.Mesh(
@@ -859,14 +712,7 @@ function buildShell(world, M, textures) {
   p.add(ceil);
   world.ceiling = ceil;
 
-  // 踢脚线：主要墙脚一圈（薄、深色）
-  const skirt = (x0, z0, x1, z1) => box(p, x1 - x0 || 0.025, 0.09, z1 - z0 || 0.025, M.base, (x0 + x1) / 2, 0.045, (z0 + z1) / 2);
-  skirt(0.02, 0.02, W - 0.02, 0.035);
-  skirt(0.02, 0.02, 0.035, 7.58);
-  skirt(0.02, 7.58, 4.8, 7.585);
-  skirt(0.02, 4.38, 8.38, 4.405);
-  skirt(8.42, 5.62, 10.78, 5.645);
-  skirt(10.82, 5.62, 13.18, 5.645);
+  // Skirting follows wall segments in coastalInterior, not room boundaries.
 
   // 门外的小平台（视觉锚点）
   const threshold = box(p, 0.9, 0.02, 0.18, M.stoneDark, 0.08, 0.01, 6.25);
@@ -1211,17 +1057,15 @@ function buildDining(world, M) {
     box(p, 0.013, 0.006, 0.155, M.steel, 1.92, 0.78, z);
     box(p, 0.014, 0.006, 0.16, M.steel, 2.28, 0.78, z);
   }
-  // Layered pendant with inner lining, a rolled lip and ceiling rose.
-  const shadeMat = M.dark.clone(); shadeMat.side = THREE.DoubleSide;
-  const shade = addMesh(p, new THREE.ConeGeometry(0.24, 0.22, 24, 1, true), shadeMat, 2.1, 2.02, 3.35);
-  const liningMat = M.cream.clone(); liningMat.side = THREE.DoubleSide;
-  addMesh(p, new THREE.ConeGeometry(0.226, 0.203, 24, 1, true), liningMat, 2.1, 2.02, 3.35);
-  const lip = addMesh(p, new THREE.TorusGeometry(0.235, 0.009, 6, 32), M.brass, 2.1, 1.912, 3.35);
-  lip.rotation.x = -Math.PI / 2;
-  const bulb = addMesh(p, new THREE.SphereGeometry(0.055, 12, 8), M.bulb, 2.1, 1.96, 3.35);
-  cyl(p, 0.006, 0.006, 0.7, M.dark, 2.1, 2.5, 3.35);
-  cyl(p, 0.065, 0.065, 0.025, M.dark, 2.1, 2.78, 3.35);
-  world.lampMaterials.push(bulb.material);
+  // Spun shade and opal diffuser centred over the actual tabletop.
+  const shadeMat = M.teal.clone();shadeMat.side=THREE.DoubleSide;
+  const profile=[[.028,.18],[.065,.16],[.08,.115],[.155,.085],[.242,.03],[.271,-.025],[.27,-.043],[.252,-.051]];
+  addMesh(p,new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r,h)),40),shadeMat,2.10,1.95,3.35);
+  const diffuser = cyl(p,.234,.225,.018,M.bulbWarm,2.1,1.905,3.35,32);
+  diffuser.castShadow=false; world.lampMaterials.push(diffuser.material);
+  cyl(p,.016,.016,.05,M.brass,2.10,2.15,3.35);
+  cyl(p,.005,.005,.610,M.dark,2.10,2.48,3.35);
+  cyl(p,.06,.06,.025,M.dark,2.10,2.7875,3.35);
   addHotspot(world, 3.2, 3.35, 0.45, { title: '餐桌', sub: '桌上有半杯凉掉的水，花瓶里的花该换了', room: 'kitchen', spot: 'dining', label: '餐桌边' });
 }
 
@@ -1442,8 +1286,7 @@ function buildBedroom(world, M, textures) {
   quiltGeo.computeVertexNormals();
   addMesh(p, quiltGeo, M.fabricCream, 11.5, 0.641, 1.62);
   furnitureSoftBox(p, 2.16, 0.035, 0.20, 0.015, M.white, 11.5, 0.65, 0.97);
-  furnitureSoftBox(p, 2.16, 0.05, 0.55, 0.04, M.fabricOchre, 11.5, 0.665, 2.10);
-  for (const z of [1.91, 2.28]) box(p, 2.08, 0.003, 0.014, M.linen, 11.5, 0.692, z);
+  // Draped runner: coastalInterior.
   for (let i = 0; i < 2; i++) {
     const pillow = new THREE.Group(); pillow.position.set(11.04 + i * 0.90, 0.655, 0.60); pillow.rotation.y = i ? -0.04 : 0.035; p.add(pillow);
     furnitureSoftBox(pillow, 0.72, 0.18, 0.42, 0.085, M.white, 0, 0, 0);
@@ -1603,14 +1446,7 @@ function buildBedroom(world, M, textures) {
     box(p, 0.018, 0.34, 0.024, M.brass, 12.1 + i * 0.10, 1.1, 3.895);
   }
   box(p, 1.57, 0.025, 0.02, M.oakLight, 12.15, 2.13, 3.935);
-  // 窗帘
-  for (const z of [0.95, 3.05]) {
-    const cur = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 2.2), new THREE.MeshStandardMaterial({ color: 0xa9b8c8, roughness: 0.98, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
-    cur.rotation.y = Math.PI / 2;
-    cur.position.set(13.08, 1.5, z + (z < 2 ? 0.25 : -0.25));
-    p.add(cur);
-  }
-  cyl(p, 0.018, 0.018, 2.4, M.brass, 13.08, 2.45, 2.0).rotation.x = Math.PI / 2;
+  // Pleated curtains and rail: coastalInterior.
   // 挂画、洞洞板
   const art = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.68), new THREE.MeshStandardMaterial({ map: artTexture(2), roughness: 0.8 }));
   art.rotation.y = Math.PI / 2;
@@ -2043,30 +1879,28 @@ function buildSky(world, M, renderer) {
   world.scene.add(sky);
   world.sky = sky;
 
-  // 2026-11-12：环境贴图（PMREM）生成要几百毫秒，放在首帧之后做，
-  // 先让屋子画出来，再补反射——不然一进页面会僵一下。
-  setTimeout(() => {
-    // 用天空做一个便宜的 PMREM 环境贴图：金属/玻璃有东西可反射。
-    // 2026-12-02（风格移植）：环境贴图从「纯色球 + 一块暖色平面」换成 house 的四段渐变
-    // （STYLE-SPEC §3 / three-app.js:51-75）。关键点：45%–55% 之间那段更亮的 #101a26 是
-    // 地平线亮带 —— 金属件上那条水平反光就来自它，缺了这段金属会退化成纯色块。
-    // 青色径向光晕 rgba(120,220,255,.16) 极淡，只在法线朝上的面留一点冷调。
-    if (world.quality !== 'low') try {
+  let scheduled = false;
+  world.syncReflection = () => {
+    const enabled = world.quality !== 'low';
+    world.scene.environment = enabled ? (world.envTexture || null) : null;
+    if (!enabled || scheduled || world.envTexture) return;
+    scheduled = true;
+    setTimeout(() => {
+      scheduled = false;
+      if (world.quality === 'low' || world.envTexture) return;
+      const env = envGradientTexture();
       const pmrem = new THREE.PMREMGenerator(renderer);
-      const envScene = new THREE.Scene();
-      const envTex = envGradientTexture();
-      envTex.mapping = THREE.EquirectangularReflectionMapping;
-      const envSky = new THREE.Mesh(
-        new THREE.SphereGeometry(30, 24, 16),
-        new THREE.MeshBasicMaterial({ map: envTex, side: THREE.BackSide })
-      );
-      envScene.add(envSky);
-      const rt = pmrem.fromScene(envScene, 0.06);
-      world.scene.environment = rt.texture;
-      world.envTexture = rt.texture;
-      pmrem.dispose();
-    } catch { /* 没有环境贴图也能看 */ }
-  }, 900);
+      try {
+        env.mapping=THREE.EquirectangularReflectionMapping;
+        const target = pmrem.fromEquirectangular(env);
+        world.envTexture = target.texture;
+        world.scene.environment = world.envTexture;
+        world.reflectionTarget = target;
+      } catch (error) { console.warn('环境反射降级',error.message); }
+      finally { env.dispose(); pmrem.dispose(); }
+    }, 450);
+  };
+  world.syncReflection();
 
 }
 
@@ -2130,16 +1964,11 @@ function buildLights(world, M) {
   world.roomSpot = roomSpot;
 
   // 室内灯：只开一组，全部由「灯开着/关着」控制。
+  // Broad fill is shared; only working pools need separate local lights.
   const specs = [
-    ['living', 6.3, 2.46, 2.6, 14],
-    ['living2', 6.3, 2.46, 5.2, 8],
-    ['kitchen', 2.1, 2.5, 1.4, 12],
-    ['dining', 2.1, 2.05, 3.35, 7],
-    ['bedroom', 10.9, 2.5, 2.0, 11],
-    ['corridor', 10.2, 2.5, 5.0, 6],
-    ['bathroom', 12.0, 2.5, 6.9, 7],
-    ['laundry', 9.6, 2.5, 6.5, 5],
-    ['balcony', 4.2, 2.45, 8.3, 5]
+    ['living', 6.30, 2.46, 3.0, 7.2], ['kitchen', 2.10, 2.5, 1.4, 6.2],
+    ['bedroom', 10.9, 2.5, 2.0, 5.5], ['hall', 10.75, 2.5, 6.45, 5.4],
+    ['balcony', 5.0, 2.5, 7.2, 3.0]
   ];
   for (const [name, x, y, z, intensity] of specs) {
     const light = new THREE.PointLight(0xffd6a6, 0, 7.5, 2);
@@ -2150,10 +1979,10 @@ function buildLights(world, M) {
   }
   // 落地灯/床头灯/台灯/吊灯的点光
   for (const [name, x, y, z, intensity] of [
-    ['floor', 7.82, 1.56, 4.7, 6],
-    ['bedside', 10.1, 0.8, 0.55, 3.2],
-    ['desk', 8.62, 1.15, 3.48, 3],
-    ['pendant', 2.1, 1.9, 3.35, 5]
+    ['floor', 7.82, 1.56, 3.55, 2.7],
+    ['bedside', 10.1, 0.72, 0.55, 1.1],
+    ['desk', 8.62, 1.15, 3.48, 1.25],
+    ['pendant', 2.1, 1.87, 3.35, 2.8]
   ]) {
     const light = new THREE.PointLight(0xffc98c, 0, 4.5, 2);
     light.position.set(x, y, z);
@@ -2161,22 +1990,12 @@ function buildLights(world, M) {
     scene.add(light);
     world.lamps.push(light);
   }
-
-  // 2026-12-02（复核修复 S2-f）：house 给电视与显示器各加了一盏青色冷光点光源
-  // （three-app.js:1352 tvGlow 0x67e8f9 / :1364 herLight 0x67e8f9），room 原来没有，
-  // 这是复核实测「该有青的地方也没有」的第三条。这里补两盏，只染色不照明。
-  for (const [px, py, pz, inten, dist] of [[6.3, 0.75, 0.62, 0.55, 2.6], [8.62, 1.10, 3.10, 0.40, 1.9]]) {
-    const glow = new THREE.PointLight(0x67e8f9, inten, dist, 2);
-    glow.position.set(px, py, pz);
-    world.root.add(glow);
-  }
-
-  // 天花板上的嵌入式筒灯（只做视觉）
-  for (const [x, z] of [[6.3, 2.6], [6.3, 5.2], [2.1, 1.4], [2.1, 4.9], [10.9, 2.0], [10.2, 5.0], [12.0, 6.9], [9.6, 6.5]]) {
+  // Screens are self-lit. Recessed downlights use a shared material.
+  for (const [x, z] of [[6.3, 2.6], [6.3, 5.2], [2.1, 1.4], [10.9, 2.0], [10.2, 5.0], [12.0, 6.9], [9.6, 6.5]]) {
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 18), M.bulbOff);
     disc.position.set(x, 2.785, z);
     world.root.add(disc);
-    world.lampMaterials.push(disc.material);
+    if (!world.lampMaterials.includes(disc.material)) world.lampMaterials.push(disc.material);
   }
 }
 
@@ -2216,30 +2035,27 @@ function buildLabels(world, M) {
 // ── 时间/灯/屏幕 ──────────────────────────────────────────────────────────
 function updateEnvironment(world, { hour = 14, lamp = true, asleep = false, kind = 'idle' } = {}) {
   const h = ((hour % 24) + 24) % 24;
-  const night = h < 6.5 || h >= 20.5;
-  const dusk = h >= 16.8 && h < 20.5;
+  const night = h < 5.2 || h >= 20.5;
+  const dusk = h >= 16.8 && !night;
   const dawn = h >= 5.2 && h < 8;
   const day = !night && !dusk && !dawn;
-
-  // 2026-11-12：夜间地面/海面原来直接黑成一片（只有 0.16 的环境光）。
-  // 按昼夜给底色 + 一点自发光当"看得见的环境光"，避免地板出现大块纯黑。
-  if (world.ground?.material) {
-    // 2026-12-02（风格移植）：室外地面原先白天是 0x8e8a80（亮灰），是画面里最大的一块亮源，
-    // 实测参考图三维区极暗（<40 亮度）占比 77.5%，我的成品只有 55.8%，差距主要在这里。
-    // 压到 0x1c2026 / 0x24282e 后室外只靠雾与轮廓线成形。
-    world.ground.material.color.setHex(night ? 0x14171c : (dusk || dawn ? 0x24262b : 0x1c2026));
-    if (world.ground.material.emissive) world.ground.material.emissive.setHex(night ? 0x080a0e : 0x0a0c10);
-  }
-  if (world.sea?.material) {
-    // 2026-12-02（风格移植）：海面同步压深，保留一点蓝但不再抢主体亮度。
-    world.sea.material.color.setHex(night ? 0x0d1622 : 0x16232e);
-    if (world.sea.material.emissive) world.sea.material.emissive.setHex(night ? 0x050a10 : 0x030508);
-  }
+  world.ground.material.color.setHex(night ? 0x33404a : 0xb6b29f);
+  world.sea.material.color.setHex(night ? 0x19334a : 0x5c99ac);
 
   const skyKey = `${Math.floor(h * 20)}`;
   let shadowDirty = false;
   if (skyKey !== world.lastSkyKey) {
     world.lastSkyKey = skyKey;
+    const reflect = night ? .14 : (dusk || dawn ? .52 : .86);
+    if (world.reflectionScale !== reflect) {
+      world.reflectionScale = reflect;
+      world.scene.traverse(o=>{
+        const m=o.material;
+        if(!m?.isMeshStandardMaterial) return;
+        m.userData.dayReflection ??= m.envMapIntensity;
+        m.envMapIntensity=m.userData.dayReflection * reflect;
+      });
+    }
     const hex = skySolidHex(h);
     if (world.sky?.material?.color) world.sky.material.color.setHex(hex);
     if (world.scene?.background?.isColor) world.scene.background.setHex(hex);
@@ -2254,50 +2070,17 @@ function updateEnvironment(world, { hour = 14, lamp = true, asleep = false, kind
   const sy = 3 + elev * 14;
   const sz = 13;
   world.sun.position.set(sx, Math.max(2.5, sy), sz);
-  if (night) {
-    // 2026-12-02（风格移植）：夜间压到 house 的暗底（三-app.js:47-48 的 0x04070b 基调）。
-    world.sun.color.set(0x8fb0d0);
-    world.sun.intensity = 0.15;
-    world.hemi.color.set(0x3a4a60);
-    world.hemi.groundColor.set(0x12161c);
-    world.hemi.intensity = 0.12;
-    world.scene.fog.color.set(0x060a10);
-    world.scene.background.setHex(0x05080d);
-  } else if (dawn) {
-    world.sun.color.set(0xffc79a);
-    world.sun.intensity = 1.15;
-    world.hemi.color.set(0xc8c4d8);
-    world.hemi.groundColor.set(0x7a6a58);
-    world.hemi.intensity = 0.34;
-    // 2026-12-02（风格移植）：黎明雾原 0xcbb7b0 是亮暖灰，在暗场里整屏泛白，压到冷灰蓝。
-    world.scene.fog.color.set(0x1c2530);
-  } else if (dusk) {
-    world.sun.color.set(0xffb187);
-    world.sun.intensity = 1.25;
-    world.hemi.color.set(0xc7b8c0);
-    world.hemi.groundColor.set(0x6f5e50);
-    world.hemi.intensity = 0.32;
-    // 2026-12-02（风格移植）：黄昏雾原 0xc9a99a 同理压深，只留一点暖调。
-    world.scene.fog.color.set(0x221d26);
-  } else {
-    // 2026-12-02（风格移植）：白天主光 2.45 → 0.90，压出深色霓虹的高对比暗场。
-    // 依据 STYLE-SPEC §4 + 附录 B：house 白天 sun 0.9 / amb 0.9×0.32 / hemi ≈0.195。
-    // 直接照搬 house 的 0.9 会把 room 压太黑（room 无 bloom 补光），故取 0.90 并把
-    // hemi 提到 0.34 保留可读性，靠下面的环境光与霓虹线补回层次。
-    // 2026-12-03（用户反馈「为什么还是黑夜的状态」）：这一档原本照搬 house 的 0.90，
-    // 但那套数字是配合 bloom 后处理用的；room 没有 bloom，0.90 的白天看起来跟夜里差不多。
-    // 提到 1.55，比原始 2.45 仍低得多（保住深色霓虹基调），但白天/夜晚的对比能看出来。
-    world.sun.color.set(0xdfefff);
-    world.sun.intensity = 1.55;
-    world.hemi.color.set(0xffd8b0);
-    world.hemi.groundColor.set(0x2a2420);
-    world.hemi.intensity = 0.62;   // 2026-12-03：白天档半球光 0.34 -> 0.62
-
-    world.scene.fog.color.set(0x0a1018);
-    // 2026-12-03（用户反馈夜晚感太重）：这里原本写死 0x080c14，把上面 SKY_SOLID.day 的提亮
-    // 整个盖掉（实测背景一直回退成近黑）。改为跟 SKY_SOLID.day 同源，单一真值。
-    if (world.scene.background?.isColor) world.scene.background.setHex(SKY_SOLID.day);
-  }
+  // Daylight, bounce and lamp light have complementary temperatures.
+  const scheme = night ? [0xacc9f2,.18,0x90accd,0x746355,.47] :
+    dawn ? [0xffddad,1.32,0xe6eeff,0xbca184,1.14] :
+    dusk ? [0xffba77,1.20,0xf3decf,0xb99078,1.02] :
+           [0xfff0d7,1.76,0xe8f3ff,0xd2b89b,1.60];
+  world.sun.color.setHex(scheme[0]); world.sun.intensity=scheme[1];
+  world.hemi.color.setHex(scheme[2]); world.hemi.groundColor.setHex(scheme[3]);
+  world.hemi.intensity=scheme[4];world.scene.fog.color.setHex(skySolidHex(h));
+  world.keySpot.intensity=lamp && !day ? .95 : .18;
+  world.roomSpot.intensity=lamp && !day ? .72 : .12;
+  world.moonFill.intensity=night ? .18 : .32;
   world.sun.castShadow = !night && world.quality !== 'low';
 
   // 室内灯：白天只留一点，夜里按开关。
@@ -2308,10 +2091,8 @@ function updateEnvironment(world, { hour = 14, lamp = true, asleep = false, kind
   //  所以这个按钮在夜里 100% 无效）。
   // 改成开关优先：用户显式开灯就该亮，她睡着只把亮度压到 55%；
   // 她自己入睡时由 sleep 动作把 env.lamp 置 false，仍会全暗。
-  const lampOn = lamp ? (night ? 1 : day ? 0.1 : 0.45) : 0;
-  // 2026-12-03：环境光原来恒为 0.28（buildLights 里的初值），没有随昼夜变化。
-  // 白天抬到 0.40、夜里压到 0.22，让明暗差更明显。
-  if (world.amb) world.amb.intensity = night ? 0.22 : (dawn || dusk ? 0.30 : 0.40);
+  const lampOn = lamp ? (night ? 1 : day ? .05 : .48) : 0;
+  world.amb.intensity=night ? .20 : .38;
 
   const indoor = asleep ? lampOn * 0.55 : lampOn;
   for (const light of world.lamps) {
@@ -2334,11 +2115,15 @@ function updateEnvironment(world, { hour = 14, lamp = true, asleep = false, kind
 
 function setMemoryNotes(world, lines) {
   if (!world.memoryMesh) return;
-  const old = world.memoryMesh.material.map;
-  const tex = memoryBoardTexture(Array.isArray(lines) ? lines : []);
-  world.memoryMesh.material.map = tex;
-  world.memoryMesh.material.needsUpdate = true;
-  try { old?.dispose(); } catch { /* 忽略 */ }
+  const rows=Array.isArray(lines)?lines:[];
+  const key=JSON.stringify(rows);
+  if (key === world.memoryKey) return;
+  const material=world.memoryMesh.material;
+  const old=material.map;
+  material.map=memoryBoardTexture(rows);
+  world.textures.memory=material.map;
+  if (!old) material.needsUpdate=true;
+  old?.dispose(); world.memoryKey=key;
 }
 
 function setScreenState(world, kind, on) {

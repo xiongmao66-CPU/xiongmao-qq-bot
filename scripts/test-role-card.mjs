@@ -92,26 +92,18 @@ test('统计与小节报告可用于控制台预览', () => {
   assert.equal(common.injected, true);
 });
 
-test('真实人格卡可用，且筛选不丢公共内容', () => {
-  // 2026-11-13：角色卡文件名会被人工改（小鲸鱼.md → 知性鲸姬v1/v2.md），
-  // 所以这里按目录找：优先含「鲸」的 .md，其次任意 .md，取最新那份。
-  const rolesDir = new URL('../roles/', import.meta.url);
-  const candidates = fs.readdirSync(rolesDir)
-    .filter((f) => f.endsWith('.md'))
-    .map((f) => ({ f, t: fs.statSync(new URL(f, rolesDir)).mtimeMs }))
-    .sort((a, b) => b.t - a.t);
-  if (!candidates.length) throw new Error('roles/ 下没有 .md 角色卡');
-  const picked = candidates.find((c) => c.f.includes('鲸')) || candidates[0];
-  const file = new URL(picked.f, rolesDir);
-  const raw = fs.readFileSync(file, 'utf8');
-  const v2 = selectRoleText(raw, 'v2');
-  const v1 = selectRoleText(raw, 'v1');
-  assert.ok(v2.length > 0 && v1.length > 0);
-  // 人设部分两种模式都必须保留
-  for (const text of [v1, v2]) {
-    assert.match(text, /小鲸鱼/);
-    assert.match(text, /AI 味|去 AI 味/);
+test('公开受众投影：合成章节与子节隔离，公开示范卡仍可原样预览', () => {
+  const sample = fs.readFileSync(new URL('../docs/PERSONA-SAMPLE.md', import.meta.url), 'utf8');
+  const card = ['# 合成角色', '## 公共设定', '保留公共正文', '## 仅主人 〔仅本人〕', '本人正文', '### 子节', '子节仍仅本人', '## 群聊补充 〔群聊〕', '群聊正文'].join('\n');
+  for (const mode of ['v1', 'v2']) {
+    const owner = selectRoleText(card, mode, 'owner');
+    const group = selectRoleText(card, mode, 'group');
+    const other = selectRoleText(card, mode, 'other');
+    for (const text of [owner, group, other]) { assert.match(text, /保留公共正文/); assert.doesNotMatch(text, /〔仅本人〕|〔群聊〕/); }
+    assert.match(owner, /本人正文/); assert.match(owner, /子节仍仅本人/); assert.doesNotMatch(owner, /群聊正文/);
+    assert.match(group, /群聊正文/); assert.doesNotMatch(group, /本人正文|子节仍仅本人/);
+    assert.ok(!other.includes('群聊正文'));
+    assert.doesNotMatch(selectRoleText(sample, mode, 'group'), /〔仅本人〕|〔群聊〕/);
+    assert.ok(selectRoleText(sample, mode, 'group').length > 100);
   }
-  // 二代注入的文本里不应再出现一代的分条机制
-  assert.doesNotMatch(v2, /空格分隔（例如|\[SILENT\]/);
 });
