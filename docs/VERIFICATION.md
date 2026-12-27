@@ -6,7 +6,7 @@
 
 - `scripts/test-setup-onboarding.mjs`：8/8 通过（Node 版本门槛、配置合并与脱敏、保存备份、记忆导出→导入 roundtrip、路径穿越/坏包拒绝、环境检测不泄露令牌）。
 - `scripts/test-setup-http.mjs`：7/7 通过（临时端口路由：state/save/check/export/import 与 400/404）。
-- 安装器在本机 `dotnet build -c Release` 与 `dotnet publish -r win-x64 --self-contained true -p:PublishSingleFile=true` 成功，产出 71,856,669 字节的单文件 exe；**未在全新 Windows 机器实际点击安装，也未在本轮验证 GitHub Actions 的远程构建**。
+- 安装器在本机 `dotnet build -c Release` 与 `dotnet publish -r win-x64 --self-contained true -p:PublishSingleFile=true` 成功，产出 71,856,669 字节的单文件 exe。GitHub Actions `v0.3.1`（run 52150851092）已成功构建并发布 Release，附件：`xiongmao-qq-bot-setup.exe` 71,914,799 字节、`xiongmao-qq-bot-source.zip` 41,156,028 字节、`SHA256SUMS.txt`；exe 的 SHA-256 为 `e0f0bb41deedaaf4ec588279a78201fac3418442bd317eb1dabcaecadb3afdc9`。**未在全新 Windows 机器上实际点击安装，也未用该 exe 走通一次真实 QQ 收发**。首次 `v0.3.0` 的 Actions 因 `setup-node` 缓存要求 lockfile 而失败，已在 `v0.3.1` 去掉该缓存要求并成功。
 - 本分支（rebase 到海岸暖居提交 `c0c9dc3` 之上）执行 `npm install` 后跑 `node scripts/run-public-tests.mjs`：**31/31 通过**（29 个既有文件 + 新增 2 个向导/记忆测试文件）。未登录 QQ，也没有连接真实 DSH。仓库没有随附 `package-lock.json`，需先 `npm install`；`npm ci` 在无 lock 文件时不会安装依赖。
 
 ## 复测方法
