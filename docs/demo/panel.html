@@ -207,6 +207,16 @@
 .botstate .bs-act{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
   .botstate .bs-act button{flex:1}
   .botstate button.klgo{background:linear-gradient(180deg,#2f6fe4,#1b4fbf); border-color:#1b4fbf; color:#fff}
+  /* 程序安装与更新 */
+  .instbox{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 16px}
+  .instrow{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:6px 0; border-bottom:1px dashed #eef1f7; font-size:13.5px; color:#33405a}
+  .instrow:last-of-type{border-bottom:0}
+  .instrow b{font-weight:700; color:#1f2a3d; text-align:right; word-break:break-all}
+  .instact{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center}
+  .instact a.small{font-size:13px; color:var(--brand); text-decoration:none; padding:8px 6px}
+  .starline{text-align:center; font-size:12px; color:#9aa4b2; margin-top:12px}
+  .starline a{color:#7c9bd6; text-decoration:none}
+  .starline a:hover{text-decoration:underline}
   </style>
 </head>
 <body>
@@ -331,8 +341,24 @@
       <pre id="jobOut" class="jobout">（还没有运行过核对）</pre>
     </div>
 
+    <div class="section" id="installSection">
+      <h3>程序安装与更新</h3>
+      <div class="instbox">
+        <div class="instrow"><span>当前版本</span><b id="inst-version">—</b></div>
+        <div class="instrow"><span>最新发布</span><b id="inst-latest">—</b></div>
+        <div class="instrow"><span>Node.js</span><b id="inst-node">—</b></div>
+        <div class="instact">
+          <button class="small" id="btnInstallCheck">检查更新</button>
+          <button class="small primary" id="btnInstallRun">一键安装 / 修复</button>
+          <a class="small" id="instReleaseLink" href="https://github.com/xiongmao66-CPU/xiongmao-qq-bot/releases/latest" target="_blank" rel="noopener">打开发布页</a>
+        </div>
+        <pre id="instLog" class="jobout">（点「检查更新」查看最新发布）</pre>
+      </div>
+    </div>
+
     <div class="foot"><span class="pulse"></span><span id="stamp">状态已刷新：—</span></div>
     <div class="hint">注：停止只会结束「桥接 / SnowLuma」，不会碰 QQ 客户端。启动后第一次通常要扫码，属正常。</div>
+    <div class="hint starline">觉得好的话麻烦给我的项目点个星 ⭐ <a href="https://github.com/xiongmao66-CPU/xiongmao-qq-bot" target="_blank" rel="noopener">github.com/xiongmao66-CPU/xiongmao-qq-bot</a></div>
     </div>
     </div>
   </main>
@@ -358,6 +384,54 @@
 </div>
 <div id="lightbox" onclick="closeLightbox()"><img id="lightboxImg" alt="" /></div>
 
+<script>
+/* Public demo state — no live API is called. Text shown here is illustrative only. */
+window.DEMO_STATE = {
+  now: Date.now(),
+  bridge: { port: 3100, accountOnline: true, role: '演示人格 · v5', mode: 'active', dshReady: true, qqConnected: true, good: true, paused: false },
+  kl: { port_num: 53687, running: true, hasWebAuth: true },
+  snowluma: { http: true, ws: true, proc: true, webui: true, webuiPort: 5099 },
+  stats: { sessions: { total: 12, ungrouped: 1, bot: 3 }, workspaces: 4, mcpTools: 59, disk: { c: 120, d: 340 }, logErrors24h: 0, backupDay: '今天 08:00' },
+  job: null,
+  // 演示用示例值（非实测数据）：语音模型卡展示在线 + 资源占用 + 统计
+  tts: {
+    online: true, voiceModelEnabled: true, busy: false, model_loaded: true,
+    guard: {
+      enabled: true, state: 'loaded', tripped: false, reason: '',
+      rss_mb: 1547, mem_used_pct: 68.2, mem_total_mb: 16200,
+      vram_used_mb: 3520, vram_total_mb: 8150, vram_used_pct: 43.2,
+      mem_used_pct_limit: 95, vram_used_pct_limit: 95, breach_samples: 3,
+      synth_total: 12, failed_total: 0, last_elapsed_s: 1.62, avg_elapsed_s: 1.9, requests_total: 12
+    }
+  },
+  logs: [
+    { id: 'bridge', file: 'state/bridge.log', label: '连接、唤醒、发送与报错', exists: true },
+    { id: 'qq', file: 'state/qq-activity.log', label: '消息活动摘要', exists: true },
+    { id: 'tools', file: 'state/tool-calls.jsonl', label: '每轮工具调用记录', exists: true },
+    { id: 'tokens', file: 'state/token-usage.jsonl', label: '每轮 token 账本', exists: true },
+    { id: 'dsh', file: 'state/dsh.log', label: 'DSH 启停与端口', exists: true },
+    { id: 'snowluma', file: 'state/gateway.log', label: 'OneBot 网关连接记录', exists: true }
+  ]
+};
+window.DEMO_INSTALL = {
+  ok: true, version: '0.3.2', repo: 'xiongmao66-CPU/xiongmao-qq-bot',
+  releasesPage: 'https://github.com/xiongmao66-CPU/xiongmao-qq-bot/releases/latest',
+  node: { ok: true, version: 'v24.22.1', required: '>=22.13.0', detail: '当前 Node 满足要求' },
+  running: false, last: null,
+  latest: { tag: 'v0.3.2', name: 'xiongmao-qq-bot v0.3.2', publishedAt: new Date().toISOString(), htmlUrl: 'https://github.com/xiongmao66-CPU/xiongmao-qq-bot/releases/tag/v0.3.2' },
+  updateAvailable: false
+};
+window.fetch = async function (url) {
+  const u = String(url);
+  if (u.startsWith('/api/state')) return { ok: true, status: 200, json: async () => window.DEMO_STATE };
+  if (u.startsWith('/api/install/info')) return { ok: true, status: 200, json: async () => window.DEMO_INSTALL };
+  if (u.startsWith('/api/install/status')) return { ok: true, status: 200, json: async () => ({ ok: true, running: false, log: [], last: null }) };
+  if (u.startsWith('/api/install/run')) return { ok: true, status: 200, json: async () => ({ ok: false, detail: '演示环境：此按钮仅作展示，不会执行真实操作。' }) };
+  return { ok: true, status: 200, json: async () => ({ ok: true, detail: '演示环境：此按钮仅作展示，不会执行真实操作。' }), text: async () => '' };
+};
+window.navigator.sendBeacon = () => true;
+/* The markup above is the project's real control panel; the demo only feeds sample state. */
+</script>
 <script>
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -988,49 +1062,60 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 
 // 运行参数按钮绑定（2026-11-16）
 $('btnParams')?.addEventListener('click', () => openParams());
-</script>
 
-<script>
-/* Public demo state — no live API is called. Text shown here is illustrative only. */
-window.DEMO_STATE = {
-  now: Date.now(),
-  bridge: { port: 3100, accountOnline: true, role: '演示人格 · v5', mode: 'active', dshReady: true, qqConnected: true, good: true, paused: false },
-  kl: { port_num: 53687, running: true, hasWebAuth: true },
-  snowluma: { http: true, ws: true, proc: true },
-  stats: { sessions: { total: 12, ungrouped: 1, bot: 3 }, workspaces: 4, mcpTools: 59, disk: { c: 120, d: 340 }, logErrors24h: 0, backupDay: '今天 08:00' },
-  job: null,
-  // 演示用示例值（非实测数据）：语音模型卡展示在线 + 资源占用 + 统计
-  tts: {
-    online: true, voiceModelEnabled: true, busy: false, model_loaded: true,
-    guard: {
-      enabled: true, state: 'loaded', tripped: false, reason: '',
-      rss_mb: 1547, mem_used_pct: 68.2, mem_total_mb: 16200,
-      vram_used_mb: 3520, vram_total_mb: 8150, vram_used_pct: 43.2,
-      mem_used_pct_limit: 95, vram_used_pct_limit: 95, breach_samples: 3,
-      synth_total: 12, failed_total: 0, last_elapsed_s: 1.62, avg_elapsed_s: 1.9, requests_total: 12
-    }
-  },
-  logs: [
-    { id: 'bridge', file: 'state/bridge.log', label: '连接、唤醒、发送与报错', exists: true },
-    { id: 'qq', file: 'state/qq-activity.log', label: '消息活动摘要', exists: true },
-    { id: 'tools', file: 'state/tool-calls.jsonl', label: '每轮工具调用记录', exists: true },
-    { id: 'tokens', file: 'state/token-usage.jsonl', label: '每轮 token 账本', exists: true },
-    { id: 'dsh', file: 'state/dsh.log', label: 'DSH 启停与端口', exists: true },
-    { id: 'snowluma', file: 'state/gateway.log', label: 'OneBot 网关连接记录', exists: true }
-  ]
-};
-window.fetch = async function (url) {
-  if (String(url).startsWith('/api/state')) return { ok: true, status: 200, json: async () => window.DEMO_STATE };
-  return { ok: true, status: 200, json: async () => ({ ok: true, detail: '演示环境：此按钮仅作展示，不会执行真实操作。' }), text: async () => '' };
-};
-window.navigator.sendBeacon = () => true;
-/* The markup above is the project's real control panel; the demo only feeds sample state. */
+// ── 程序安装与更新（和 installer/ 的 exe 等价，不用重新下载 exe）──
+let instPoll = null;
+function renderInstallInfo(j) {
+  if (!j) return;
+  $('inst-version').textContent = j.version ? 'v' + j.version : '—';
+  if (j.latest && j.latest.tag) {
+    $('inst-latest').textContent = j.latest.tag + (j.updateAvailable ? '（有更新）' : '（已是最新）');
+    if (j.latest.htmlUrl) $('instReleaseLink').href = j.latest.htmlUrl;
+  } else if (j.latestError) $('inst-latest').textContent = '读不到（' + j.latestError + '）';
+  if (j.node) $('inst-node').textContent = j.node.version + (j.node.ok ? '（满足 ' + j.node.required + '）' : '（需要 ' + j.node.required + '）');
+  if (j.last && j.last.error) $('instLog').textContent = '上次安装失败：' + j.last.error;
+}
+async function loadInstallInfo() {
+  try {
+    const r = await fetch('/api/install/info', { cache: 'no-store' });
+    const j = await r.json();
+    renderInstallInfo(j);
+    if (j.running) startInstPoll();
+    return j;
+  } catch (e) { $('inst-latest').textContent = '读取失败：' + e.message; }
+}
+function startInstPoll() {
+  if (instPoll) return;
+  instPoll = setInterval(async () => {
+    try {
+      const j = await (await fetch('/api/install/status', { cache: 'no-store' })).json();
+      if (j.log && j.log.length) $('instLog').textContent = j.log.slice(-40).join('\n');
+      if (!j.running) { clearInterval(instPoll); instPoll = null; loadInstallInfo(); refresh(false); }
+    } catch (e) { /* 安装中面板可能短暂不可用 */ }
+  }, 1500);
+}
+$('btnInstallCheck')?.addEventListener('click', async () => {
+  $('instLog').textContent = '正在检查最新发布…';
+  const j = await loadInstallInfo();
+  if (j && j.latest) $('instLog').textContent = '最新发布：' + j.latest.tag + (j.updateAvailable ? '（有更新）' : '（已是最新）') + (j.latest.publishedAt ? ' · ' + j.latest.publishedAt.slice(0, 10) : '') + '\n' + (j.latest.htmlUrl || '');
+});
+$('btnInstallRun')?.addEventListener('click', async () => {
+  if (!confirm('从 GitHub 下载最新源码包并覆盖程序文件？配置、记忆、角色和日志都会保留，随后会运行 npm install。')) return;
+  $('instLog').textContent = '正在开始…';
+  try {
+    const r = await fetch('/api/install/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const j = await r.json();
+    $('instLog').textContent = j.detail || JSON.stringify(j);
+    if (j.ok) startInstPoll();
+  } catch (e) { $('instLog').textContent = '启动失败：' + e.message; }
+});
+loadInstallInfo();
 </script>
-<script>window.addEventListener('DOMContentLoaded', () => { try { if (typeof refresh === 'function') refresh(false); } catch (e) {} });
+<script>
+window.addEventListener('DOMContentLoaded', () => { try { if (typeof refresh === 'function') refresh(false); } catch (e) {} });
 setTimeout(() => { try { if (typeof refresh === 'function') refresh(false); } catch (e) {} const t = document.getElementById('toast'); if (t) { t.classList.remove('show'); t.textContent = ''; } }, 60);
 setTimeout(() => { const t = document.getElementById('toast'); if (t) { t.classList.remove('show'); t.textContent = ''; } }, 420);
 setTimeout(() => { const t = document.getElementById('toast'); if (t) { t.classList.remove('show'); t.textContent = ''; } }, 900);
 </script>
-</body>
 </body>
 </html>

@@ -8,6 +8,7 @@
 - **启动全部更完整。** 公开版补齐 `start.bat`、`launcher/launch-hidden.vbs`、`launcher/awake-guard.ps1`；没有 `tools/node.exe` 时自动用启动面板的 Node；DSH 路径改为环境变量/用户目录探测，不再写死维护者机器路径；网关管理端口可在 `panel.config.json` 配 `snowlumaWebuiPort`；网关管理密码可在向导里填（只存本机 `.snowluma-auth.json`）。`start:all` / `hook:botonly` / 后台重试逻辑与维护版一致，只是界面文案改成「网关连接」。
 - **首次向导补本机路径。** 可填 QQ.exe、OneBot 网关目录、管理页端口和网关管理密码；保存时写 `launcher/panel.config.json`，并热更新面板内存里的路径配置。
 - **页脚点星。** 控制面板最下方加一行求星小字，链接到项目主页。
+- **公开截图与演示页同步。** `docs/screenshots/panel.png` 换成 v0.3.2 新面板整页截图（1440×1700，含安装/更新卡与求星小字）；`docs/demo/panel.html` 同步新面板结构与安装卡的示例数据，演示里两个安装按钮只提示、不联网。
 - **版本。** package.json 与 exe 升到 0.3.2；安装器仍是独立 exe，和面板内置安装共用同一 Release 资产。
 - 新增 `scripts/test-install-core.mjs`（10 项：版本门槛、版本比较、资产选择、受保护路径、覆盖、校验失败拒绝、解压、假 fetch 全流程）并登记进 `run-public-tests.mjs`；`test-setup-onboarding.mjs` 增到 9 项（含面板路径与密码保存）。
 
