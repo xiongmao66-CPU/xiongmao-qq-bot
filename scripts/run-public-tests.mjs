@@ -38,7 +38,9 @@ const tests = [
   'test-tool-restrict-guard.mjs',
   // 2026-12-28: first-run onboarding and memory transfer.
   'test-setup-onboarding.mjs',
-  'test-setup-http.mjs'
+  'test-setup-http.mjs',
+  // 2026-12-31: in-panel installer / updater.
+  'test-install-core.mjs'
 ];
 let failed = 0;
 for (const t of tests) {

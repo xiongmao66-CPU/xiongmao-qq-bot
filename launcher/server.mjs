@@ -11,36 +11,51 @@ import { execFileSync } from 'node:child_process';
 import { spawn, execFile } from 'node:child_process';
 import { paramsView, applyParams, PARAM_GROUPS } from './params-schema.mjs';
 import { handleSetupRoute } from './setup-routes.mjs';
+import { fetchLatestRelease, installLatest, readProjectVersion, checkNodeVersion, isNewerVersion } from './install-core.mjs';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE = path.resolve(ROOT, '..');
-const NODE = path.join(BRIDGE, 'tools', 'node.exe');
+// 公开版不随仓携带 tools/node.exe：优先用仓库自带 Node，没有就用启动面板的这个 Node。
+const NODE = fs.existsSync(path.join(BRIDGE, 'tools', 'node.exe')) ? path.join(BRIDGE, 'tools', 'node.exe') : process.execPath;
 
 // 2026-11-13：交接用配置。面板可以单独拷走，路径写在这里，不用改代码。
 // 文件不存在就用下面的默认值（和原来的硬编码完全一致，不影响现有安装）。
-const PANEL_CFG = (() => {
-  const defaults = {
-    snowlumaDir: 'C:/OneBot/gateway',
-    qqExe: 'C:/OneBot/QQ.exe',
-    panelPort: Number(process.env.PANEL_PORT || 3210),
-    ttsStartScript: ''
-  };
+const PANEL_DEFAULTS = {
+  snowlumaDir: 'C:/OneBot/gateway',
+  qqExe: 'C:/OneBot/QQ.exe',
+  panelPort: Number(process.env.PANEL_PORT || 3210),
+  ttsStartScript: '',
+  snowlumaWebuiPort: 5099
+};
+function loadPanelCfg() {
   try {
     const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'panel.config.json'), 'utf8').replace(/^\uFEFF/, ''));
     return {
-      snowlumaDir: String(j.snowlumaDir || defaults.snowlumaDir).replace(/\\\\/g, '/'),
-      qqExe: String(j.qqExe || defaults.qqExe).replace(/\\\\/g, '/'),
-      panelPort: Number(j.panelPort || defaults.panelPort) || defaults.panelPort,
-      ttsStartScript: String(j.ttsStartScript || defaults.ttsStartScript).replace(/\\\\/g, '/')
+      snowlumaDir: String(j.snowlumaDir || PANEL_DEFAULTS.snowlumaDir).replace(/\\\\/g, '/'),
+      qqExe: String(j.qqExe || PANEL_DEFAULTS.qqExe).replace(/\\\\/g, '/'),
+      panelPort: Number(j.panelPort || PANEL_DEFAULTS.panelPort) || PANEL_DEFAULTS.panelPort,
+      ttsStartScript: String(j.ttsStartScript || PANEL_DEFAULTS.ttsStartScript).replace(/\\\\/g, '/'),
+      snowlumaWebuiPort: Number(j.snowlumaWebuiPort || PANEL_DEFAULTS.snowlumaWebuiPort) || PANEL_DEFAULTS.snowlumaWebuiPort
     };
   } catch {
-    return defaults;
+    return { ...PANEL_DEFAULTS };
   }
-})();
-const SNOWLUMA_DIR = PANEL_CFG.snowlumaDir;
-const QQ_EXE = PANEL_CFG.qqExe;
+}
+let PANEL_CFG = loadPanelCfg();
+let SNOWLUMA_DIR = PANEL_CFG.snowlumaDir;
+let QQ_EXE = PANEL_CFG.qqExe;
+let SNOWLUMA_WEBUI_PORT = PANEL_CFG.snowlumaWebuiPort;
+/** 向导保存 panel.config.json 后热更新（端口/PANEL_PORT 仍需重启面板才变）。 */
+function reloadPanelConfig() {
+  PANEL_CFG = loadPanelCfg();
+  SNOWLUMA_DIR = PANEL_CFG.snowlumaDir;
+  QQ_EXE = PANEL_CFG.qqExe;
+  SNOWLUMA_WEBUI_PORT = PANEL_CFG.snowlumaWebuiPort;
+  try { TTS_START_SCRIPT = String(PANEL_CFG.ttsStartScript || '').replace(/\\\\/g, '/'); } catch {}
+  return PANEL_CFG;
+}
 
 /** 机器人自己的 QQ 号：用桥接配置里的 accessToken 去匹配 SnowLuma 的 onebot_<uin>.json。 */
 function botUin() {
@@ -71,7 +86,7 @@ const LOGS = [
   { id: 'tools', file: path.join(BRIDGE, 'state', 'tool-calls.jsonl'), label: '每轮调用了哪些工具' },
   { id: 'tokens', file: path.join(BRIDGE, 'state', 'token-usage.jsonl'), label: '每轮 token 账' },
   { id: 'dsh', file: 'C:/Users/Public/AppData/Roaming/DSH/manager.log', label: 'DSH 启动/崩溃/端口' },
-  { id: 'snowluma', file: snowlumaLogTemplate(), label: 'OneBot 网关（注入 QQ 的记录在这）' },
+  { id: 'snowluma', file: snowlumaLogTemplate(), label: 'OneBot 网关（连接记录）' },
 ];
 
 // ── 防自动待机（SetThreadExecutionState 守护）────────────────────────────
@@ -644,6 +659,10 @@ function checkBasicAuth(req) {
   } catch { return false; }
 }
 
+// 面板内置安装/更新的运行状态（单飞：同时只允许一次安装）
+const installState = { running: false, log: [], last: null };
+let releaseInfoCache = { at: 0, data: null };
+
 // 2026-11-13：记录最近一次请求时刻（空闲回收用），声明必须在 json 之前
 let panelLastReqAt = Date.now();
 const json = (res, code, body) => {
@@ -925,8 +944,24 @@ const KL_PORT = (() => {
   return 61591;
 })();
 const KL_VERSION = process.env.DSH_KL_VERSION || '0.2.2-rc.3';
-const DSH_HOME_DIR = path.join(process.env.APPDATA || 'C:/Users/Public/AppData/Roaming', 'DSH');
-const KL_EXE = process.env.DSH_EXE || 'C:\\DSH\\DSH.exe';
+// DSH 安装根：优先显式环境变量，其次按用户目录探测（公开版不写死维护者机器路径）。
+const DSH_HOME_DIR = (() => {
+  if (process.env.DSH_HOME_DIR) return process.env.DSH_HOME_DIR;
+  const cands = [
+    path.join(process.env.APPDATA || '', 'DSH'),
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'DSH'),
+    path.join(os.homedir(), '.dsh'),
+  ].filter((p) => p && fs.existsSync(p));
+  return cands[0] || path.join(process.env.APPDATA || 'C:/Users/Public/AppData/Roaming', 'DSH');
+})();
+const KL_EXE = process.env.DSH_EXE || (() => {
+  const cands = [
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'DSH', 'DSH.exe'),
+    path.join(process.env.APPDATA || '', 'DSH', 'DSH.exe'),
+    'C:\\DSH\\DSH.exe',
+  ];
+  return cands.find((p) => p && fs.existsSync(p)) || cands[2];
+})();
 const KL_BIN = path.join(DSH_HOME_DIR, 'data', 'versions', KL_VERSION, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js');
 const KL_LOG = path.join(DSH_HOME_DIR, 'launch-logs', 'kl.log');
 // 「想让它跑」的意愿标记：有这个文件，守护才补拉；stop:kl 会删掉。
@@ -993,11 +1028,11 @@ async function startKl({ waitMs = 90000, watch = false } = {}) {
   const coreDir = path.join(DSH_HOME_DIR, 'core', 'current');
   const perf = 'file:///' + path.join(coreDir, 'perf', 'register.mjs').replace(/\\/g, '/');
   const compat = 'file:///' + path.join(coreDir, 'compat', 'register.mjs').replace(/\\/g, '/');
-  // 2026-11-24：启动加速（见 C:\bot-workspace\notes\kl启动加速方案-20261124.md 第三节）
+  // 2026-11-24：启动加速（narb-fast.mjs 预加载 shim）。
   // --expose-internals 必须在 spawn args 里（不能进 NODE_OPTIONS，实测报 not allowed）；
   // --import narb-fast.mjs 必须排在 perf/register.mjs 之前，否则采样窗口漏掉这段收益。
   const args = ['--expose-internals',
-    '--import', 'file:///C:/qq-bridge/launcher/narb-fast.mjs',
+    '--import', pathToFileURL(path.join(ROOT, 'narb-fast.mjs')).href,
     '--use-system-ca', '--max-http-header-size=131072',
     '--import', perf, '--import', compat,
     KL_BIN, 'kl', '--host', '127.0.0.1', '--port', String(KL_PORT), '--no-open'];
@@ -1041,7 +1076,7 @@ async function klWatchdog() {
 // ── SnowLuma WebUI 控制（登录后精确注入指定 QQ 号）──────────────
 // 为什么需要：hookAutoLoad 是“发现就注入”，没有 UIN 白名单；
 // 只有 WebUI 的 /api/processes/:pid/load 才能只注入机器人那一个进程。
-const SNOWLUMA_WEBUI = 'http://127.0.0.1:5099';
+function snowlumaWebui() { return 'http://127.0.0.1:' + SNOWLUMA_WEBUI_PORT; }
 const AUTH_FILE = path.join(ROOT, '.snowluma-auth.json');
 let slToken = { token: '', at: 0 };
 
@@ -1050,7 +1085,7 @@ async function snowlumaLogin(force = false) {
   let password = '';
   try { password = String(JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8')).password || ''); } catch { return ''; }
   if (!password) return '';
-  const r = await fetch(SNOWLUMA_WEBUI + '/api/login', {
+  const r = await fetch(snowlumaWebui() + '/api/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ password }),
@@ -1065,7 +1100,7 @@ async function snowlumaCall(method, apiPath, body) {
   let token = await snowlumaLogin();
   if (!token) return { ok: false, error: '没有可用的 SnowLuma 登录凭据（launcher/.snowluma-auth.json）' };
   const doFetch = async (tk) => {
-    const r = await fetch(SNOWLUMA_WEBUI + apiPath, {
+    const r = await fetch(snowlumaWebui() + apiPath, {
       method,
       headers: { 'x-snowluma-token': tk, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
@@ -1090,7 +1125,9 @@ async function snowlumaCall(method, apiPath, body) {
  */
 function startHiddenBat(batPath, workDir) {
   const vbs = path.join(ROOT, 'launch-hidden.vbs');
-  return startDetached('wscript.exe', [vbs, batPath, workDir], ROOT, { hidden: true });
+  if (fs.existsSync(vbs)) return startDetached('wscript.exe', [vbs, batPath, workDir], ROOT, { hidden: true });
+  // 没有 launch-hidden.vbs 时退回 cmd（会短暂出现一个窗口，但功能不变）。
+  return startDetached('cmd.exe', ['/c', batPath], workDir, { hidden: true });
 }
 
 // ── 本地 embedding 服务（local-embed，端口 9310）────────────────────
@@ -1106,7 +1143,7 @@ const LOCAL_EMBED_PORT = Number(process.env.LOCAL_EMBED_PORT) || 9310;
 // 语音栈是可选组件：路径在 panel.config.json 的 ttsStartScript 里配置（默认空 = 没装）。
 const TTS_PORT = Number(process.env.TTS_PORT) || 3211;
 const TTS_BASE = 'http://127.0.0.1:' + TTS_PORT;
-const TTS_START_SCRIPT = String(PANEL_CFG.ttsStartScript || '').replace(/\\\\/g, '/');
+let TTS_START_SCRIPT = String(PANEL_CFG.ttsStartScript || '').replace(/\\\\/g, '/');
 // 语音模型启用开关（面板持久化）：一键启动只在 enabled!=false 时拉起。
 // 单独关闭 = enabled=false + 立即停进程；启用 = enabled=true + 立即拉起；停止全部不改变启用开关。
 const TTS_TOGGLE_FILE = path.join(ROOT, 'tts-model.json');
@@ -1288,7 +1325,7 @@ async function startAllParallel() {
   // 一次并行快照：已经在跑的不重复拉起
   const [snap0, slUp0, klUp0, embedUp0, ttsUp0] = await Promise.all([
     procSnapshot(true).catch(() => ({ qq: 0 })),
-    probePort(5099), probePort(KL_PORT), probePort(LOCAL_EMBED_PORT),
+    probePort(SNOWLUMA_WEBUI_PORT), probePort(KL_PORT), probePort(LOCAL_EMBED_PORT),
     ttsModelEnabled() ? probePort(TTS_PORT) : Promise.resolve(false),
   ]);
 
@@ -1325,7 +1362,7 @@ async function startAllParallel() {
     } catch {}
     try { await startHiddenBat(path.join(SNOWLUMA_DIR, 'launcher.bat'), SNOWLUMA_DIR); }
     catch (e) { stamp('snow'); return 'SnowLuma：启动失败 ' + e.message; }
-    const up = await waitPort(5099, 20000);
+    const up = await waitPort(SNOWLUMA_WEBUI_PORT, 20000);
     stamp('snow');
     return up ? 'SnowLuma：已就绪' : 'SnowLuma：等了 20 秒还没起来';
   })();
@@ -1368,14 +1405,14 @@ async function startAllParallel() {
   let injectNoteFinal = null;
   const injectJob = (async () => {
     await Promise.all([qqP, snowP]);
-    if (injectConfirmed) { stamp('inject'); return '注入：此前已确认成功'; }
+    if (injectConfirmed) { stamp('inject'); return '网关：此前已确认连上机器人'; }
     const h = await hookBotOnly();
-    if (h.ok) { injectConfirmed = true; stamp('inject'); return '注入：' + h.detail; }
+    if (h.ok) { injectConfirmed = true; stamp('inject'); return '网关：' + h.detail; }
     stamp('inject');
     ensureInjectWatch('start:all');
-    return '注入：暂未确认（后台看守继续重试，QQ 登录/就绪后会自动注入）｜' + h.detail;
+    return '网关：暂未连上（后台会继续重试，QQ 登录后自动连接）｜' + h.detail;
   })();
-  settle('注入', injectJob).then((note) => { injectNoteFinal = note; }).catch(() => {});
+  settle('网关', injectJob).then((note) => { injectNoteFinal = note; }).catch(() => {});
 
   // ── 桥接：等 kl + 向量服务（不等注入/QQ 扫码、不等 TTS 加载） ──
   const bridgeJob = (async () => {
@@ -1391,7 +1428,7 @@ async function startAllParallel() {
   const [qqNote, snowNote, klNote, embedNote, bridgeNote] = await Promise.all([
     qqP, snowP, klP, embedP, settle('桥接', bridgeJob),
   ]);
-  const injectNote = injectNoteFinal ?? '注入：正在确认（后台看守中，QQ 登录后会自动注入）';
+  const injectNote = injectNoteFinal ?? '网关：正在确认连接（QQ 登录后会自动接上）';
   const ttsNote = ttsNoteFinal ?? '语音模型：正在后台加载';
   const notes = [qqNote, snowNote, injectNote, klNote, embedNote, ttsNote, bridgeNote];
   const allOk = notes.every((n) => !/失败|未成功|还没起来/.test(n));
@@ -1443,7 +1480,7 @@ async function hookBotOnly() {
     //（串行逐个等 8 秒太慢，实测要 30 秒以上；现在并发 + 400ms 轮询，通常 1~3 秒出结果）
     const unknowns = snap.list.filter((p) => (!p.uin || String(p.uin) === '0') && !p.injected).slice(0, 3);
     if (!unknowns.length) {
-      return { ok: false, detail: `没找到机器人 ${bot}（QQ 里没有可注入的进程，检查是否登录了机器人号）` };
+      return { ok: false, detail: `没找到机器人 ${bot}（没有可连接的 QQ 进程，检查是否登录了机器人号）` };
     }
     await Promise.all(unknowns.map((c) => snowlumaCall('POST', `/api/processes/${c.pid}/load`).catch(() => {})));
 
@@ -1454,7 +1491,7 @@ async function hookBotOnly() {
       if (mine) {
         unloadOthers(cur.list || []);
         const extra = (cur.list || []).filter((p) => p.uin && String(p.uin) !== bot && p.injected).map((p) => String(p.uin));
-        return { ok: true, detail: `鲲澜 ${bot}：已注入（PID ${mine.pid}）` + (extra.length ? `；后台卸载 ${extra.join('、')}` : '') };
+        return { ok: true, detail: `机器人 ${bot}：已连接（PID ${mine.pid}）` + (extra.length ? `；已在后台清理其它号码 ${extra.join('、')}` : '') };
       }
     }
 
@@ -1462,10 +1499,10 @@ async function hookBotOnly() {
     const seen = (after.list || []).filter((p) => p.uin && String(p.uin) !== '0').map((p) => String(p.uin));
     return {
       ok: false,
-      detail: `没找到机器人 ${bot}` + (seen.length ? `（当前注入的是：${seen.join('、')}）` : '（注入后仍没报出 QQ 号）'),
+      detail: `没找到机器人 ${bot}` + (seen.length ? `（当前连接的是：${seen.join('、')}）` : '（连接后仍没报出 QQ 号）'),
     };
   } catch (e) {
-    return { ok: false, detail: '注入失败：' + (e?.message ?? e) };
+    return { ok: false, detail: '连接失败：' + (e?.message ?? e) };
   }
 }
 
@@ -1474,7 +1511,7 @@ async function hookBotOnly() {
 function stopSnowluma() {
   const script = [
     "$pids = @()",
-    "$conn = Get-NetTCPConnection -LocalPort 5099 -State Listen -ErrorAction SilentlyContinue",
+    "$conn = Get-NetTCPConnection -LocalPort " + SNOWLUMA_WEBUI_PORT + " -State Listen -ErrorAction SilentlyContinue",
     "if ($conn) { $pids += $conn.OwningProcess }",
     "foreach ($p in @($pids)) {",
     "  $proc = Get-CimInstance Win32_Process -Filter \"ProcessId=$p\" -ErrorAction SilentlyContinue",
@@ -1570,8 +1607,8 @@ function hookStatus() {
     botHooked: !!mine?.hooked,
     others: list.filter((x) => x.uin !== bot).map((o) => ({ uin: o.uin, hooked: o.hooked })),
     detail: mine?.hooked
-      ? `鲲澜 ${bot} 已注入` + (others.length ? `；另有 ${others.map((o) => o.uin).join('、')} 也被注入` : '')
-      : (bot ? `还没看到机器人 ${bot} 的注入记录` : '无法确定机器人 QQ 号'),
+      ? `机器人 ${bot} 已连接` + (others.length ? `；另有 ${others.map((o) => o.uin).join('、')} 也在连接` : '')
+      : (bot ? `还没看到机器人 ${bot} 的连接记录` : '无法确定机器人 QQ 号'),
     file,
   };
 }
@@ -1580,8 +1617,8 @@ function hookStatus() {
 async function hookStatusLive() {
   const bot = botUin();
   // SnowLuma 没在跑时不要退回日志解析：日志里有历史注入记录，会误报"已注入"。
-  if (!(await probePort(5099))) {
-    return { source: 'none', botUin: bot, botHooked: false, others: [], detail: 'SnowLuma 没在跑（先启动它再注入）', file: '' };
+  if (!(await probePort(SNOWLUMA_WEBUI_PORT))) {
+    return { source: 'none', botUin: bot, botHooked: false, others: [], detail: 'OneBot 网关没在跑（先启动它再连接）', file: '' };
   }
   const r = await snowlumaCall('GET', '/api/processes').catch(() => null);
   const procs = r?.data?.list;
@@ -1601,7 +1638,7 @@ async function hookStatusLive() {
       others: extra.map((uin) => ({ uin, hooked: true })),
       detail: mine
         ? `鲲澜 ${bot}：${mine.status}` + (extra.length ? `；另有 ${extra.join('、')}` : '；没有别的号')
-        : `机器人 ${bot} 没有注入（QQ 没开？）`,
+        : `机器人 ${bot} 没有连接（QQ 没开？）`,
       file: '',
     };
   }
@@ -1627,8 +1664,8 @@ function tailFile(file, lines = 120) {
 
 async function buildState() {
   const slp = snowlumaPorts();
-  const [pSlHttp, pSlWs, p5099, pBridge, dshUrl, procs, pKl] = await Promise.all([
-    probePort(slp.http), probePort(slp.ws), probePort(5099), probePort(Number(new URL(bridgeBase()).port)),
+  const [pSlHttp, pSlWs, pWebui, pBridge, dshUrl, procs, pKl] = await Promise.all([
+    probePort(slp.http), probePort(slp.ws), probePort(SNOWLUMA_WEBUI_PORT), probePort(Number(new URL(bridgeBase()).port)),
     Promise.resolve(dshBase()), procSnapshot(), probePort(KL_PORT),
   ]);
   let dshPort = 53687;
@@ -1639,7 +1676,7 @@ async function buildState() {
   return {
     now: Date.now(),
     qq: { running: procs.qq > 0, count: procs.qq },
-    snowluma: { http: pSlHttp, ws: pSlWs, webui: p5099, proc: procs.snowluma > 0, dir: SNOWLUMA_DIR, httpPort: slp.http, wsPort: slp.ws },
+    snowluma: { http: pSlHttp, ws: pSlWs, webui: pWebui, proc: procs.snowluma > 0, dir: SNOWLUMA_DIR, httpPort: slp.http, wsPort: slp.ws, webuiPort: SNOWLUMA_WEBUI_PORT },
     bridge: {
       port: pBridge, proc: procs.bridge > 0,
       dshReady: !!bridgeStatus?.dshReady,
@@ -1879,7 +1916,7 @@ function ensureInjectWatch(reason = '') {
     let waitMs = 1500;
     try {
       while (myGen === injectWatchGen && !injectConfirmed) {
-        if (await probePort(5099, '127.0.0.1', 400, true)) {
+        if (await probePort(SNOWLUMA_WEBUI_PORT, '127.0.0.1', 400, true)) {
           const h = await hookBotOnly().catch((e) => ({ ok: false, detail: String(e?.message ?? e) }));
           if (myGen !== injectWatchGen) break;
           injectWatch.attempts++;
@@ -1934,14 +1971,14 @@ async function autoBootSequence() {
   bootLog(`检测到 QQ ${snap.qq} 个进程`);
 
   // 1) SnowLuma
-  if (!(await probePort(5099))) {
+  if (!(await probePort(SNOWLUMA_WEBUI_PORT))) {
     bootLog('SnowLuma 没在跑，启动中…');
     try {
       await startHiddenBat(path.join(SNOWLUMA_DIR, 'launcher.bat'), SNOWLUMA_DIR);
     } catch (e) { bootLog('启动 SnowLuma 失败：' + e.message); }
     for (let i = 0; i < 60; i++) {
       await new Promise((r) => setTimeout(r, 1000));
-      if (await probePort(5099)) { bootLog('SnowLuma 已就绪'); break; }
+      if (await probePort(SNOWLUMA_WEBUI_PORT)) { bootLog('SnowLuma 已就绪'); break; }
     }
   } else {
     bootLog('SnowLuma 已在跑');
@@ -2069,7 +2106,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(body);
     }
     if (url.pathname.startsWith('/api/setup/') || url.pathname.startsWith('/api/memory/')) {
-      if (await handleSetupRoute(req, res, url, { projectRoot: BRIDGE, json })) return;
+      if (await handleSetupRoute(req, res, url, { projectRoot: BRIDGE, json, onSaved: () => { reloadPanelConfig(); procCache = { t: 0, data: null }; CFG_CACHE.mtime = -1; panelStateCache.t = 0; } })) return;
     }
     if (url.pathname === '/' || url.pathname === '/index.html') {
       // 2026-11-13：按 mtime 缓存 index.html（60KB，每次请求读盘纯属浪费；
@@ -2330,6 +2367,14 @@ const server = http.createServer(async (req, res) => {
       }
     }
     // 2026-11-13：内存观察口（只本机、只读），用于验证"瘦身"效果
+    // 本机程序路径（QQ / OneBot 网关 / 管理页端口）：只读回显给面板，密钥不回显。
+    if (url.pathname === '/api/panel-config' && req.method === 'GET') {
+      return json(res, 200, {
+        ok: true, qqExe: QQ_EXE, qqExeExists: fs.existsSync(QQ_EXE), snowlumaDir: SNOWLUMA_DIR,
+        snowlumaDirExists: fs.existsSync(path.join(SNOWLUMA_DIR, 'launcher.bat')), snowlumaWebuiPort: SNOWLUMA_WEBUI_PORT,
+        hasSnowlumaPassword: fs.existsSync(path.join(ROOT, '.snowluma-auth.json')),
+      });
+    }
     // 2026-11-16（借鉴肥鱼）：运行参数集中视图 + 保存（默认/推荐/范围 由 params-schema 定义）
     if (url.pathname === '/api/params' && req.method === 'GET') {
       try {
@@ -2459,6 +2504,47 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(file).pipe(res);
     }
 
+    // ── 程序安装 / 修复 / 更新（面板内置，等价于 installer/ 的 exe，但不用重新下载 exe）──
+    if (url.pathname === '/api/install/info' && req.method === 'GET') {
+      const info = {
+        ok: true, version: readProjectVersion(BRIDGE), repo: 'xiongmao66-CPU/xiongmao-qq-bot',
+        releasesPage: 'https://github.com/xiongmao66-CPU/xiongmao-qq-bot/releases/latest',
+        node: checkNodeVersion(process.versions.node), running: installState.running, last: installState.last,
+      };
+      try {
+        if (!releaseInfoCache.data || Date.now() - releaseInfoCache.at > 10 * 60 * 1000) {
+          releaseInfoCache.data = await fetchLatestRelease();
+          releaseInfoCache.at = Date.now();
+        }
+        const rel = releaseInfoCache.data;
+        info.latest = rel;
+        info.updateAvailable = isNewerVersion(rel.tag, info.version);
+      } catch (e) { info.latestError = String(e?.message ?? e); }
+      return json(res, 200, info);
+    }
+    if (url.pathname === '/api/install/run' && req.method === 'POST') {
+      if (installState.running) return json(res, 200, { ok: true, alreadyRunning: true, detail: '安装/更新已经在进行中' });
+      if (!checkNodeVersion(process.versions.node).ok) return json(res, 200, { ok: false, detail: '当前 Node 版本过低，需要 >= 22.13.0' });
+      installState.running = true;
+      installState.log = [];
+      installState.last = null;
+      const push = (m) => { installState.log.push(new Date().toLocaleTimeString('zh-CN', { hour12: false }) + ' ' + m); if (installState.log.length > 400) installState.log.shift(); };
+      installState.log.push('开始安装/更新…');
+      void (async () => {
+        try {
+          const r = await installLatest({ projectRoot: BRIDGE, log: push });
+          installState.last = { ok: true, at: Date.now(), tag: r.tag, copied: r.copied, skipped: r.skipped };
+          push('完成：已更新到 ' + r.tag + '，写入 ' + r.copied + ' 个文件（跳过 ' + r.skipped + ' 个受保护文件）。重启面板与桥接后生效。');
+        } catch (e) {
+          installState.last = { ok: false, at: Date.now(), error: String(e?.message ?? e) };
+          push('失败：' + String(e?.message ?? e));
+        } finally { installState.running = false; }
+      })();
+      return json(res, 200, { ok: true, detail: '已开始安装/更新：下载最新源码包 → 校验 → 解压 → 写入 → npm install。进度见下方日志。' });
+    }
+    if (url.pathname === '/api/install/status' && req.method === 'GET') {
+      return json(res, 200, { ok: true, running: installState.running, log: installState.log, last: installState.last });
+    }
     if (url.pathname === '/api/action' && req.method === 'POST') {
       let body = '';
       for await (const chunk of req) body += chunk;
@@ -2477,16 +2563,16 @@ const server = http.createServer(async (req, res) => {
           break;
         }
         case 'start:snowluma': {
-          if (await probePort(5099)) {
+          if (await probePort(SNOWLUMA_WEBUI_PORT)) {
             void bootstrapInject('点了启动 SnowLuma（已在跑）');
-            out.detail = 'SnowLuma 已经在跑；已让后台检查并补注入机器人';
+            out.detail = 'OneBot 网关已经在跑；已让后台检查并补连机器人';
             break;
           }
           const bat = path.join(SNOWLUMA_DIR, 'launcher.bat');
           if (!fs.existsSync(bat)) { out.ok = false; out.detail = '找不到 launcher.bat'; break; }
           const r = await startHiddenBat(path.join(SNOWLUMA_DIR, 'launcher.bat'), SNOWLUMA_DIR);
           if (r.ok) { injectConfirmed = false; void bootstrapInject('启动 SnowLuma'); }
-          out.ok = r.ok; out.detail = r.ok ? 'SnowLuma 正在启动（约 2~5 秒），随后会自动只注入机器人' : r.err;
+          out.ok = r.ok; out.detail = r.ok ? 'OneBot 网关正在启动（约 2~5 秒），随后会自动连接机器人' : r.err;
           break;
         }
         case 'hook:botonly': {
@@ -2681,8 +2767,8 @@ const server = http.createServer(async (req, res) => {
           break;
         }
         case 'open:snowluma': {
-          await startDetached('cmd.exe', ['/c', 'start', '', 'http://127.0.0.1:5099/'], BRIDGE);
-          out.detail = '已打开 SnowLuma 控制台（127.0.0.1:5099）'; break;
+          await startDetached('cmd.exe', ['/c', 'start', '', 'http://127.0.0.1:' + SNOWLUMA_WEBUI_PORT + '/'], BRIDGE);
+          out.detail = '已打开 SnowLuma 控制台（127.0.0.1:' + SNOWLUMA_WEBUI_PORT + '）'; break;
         }
         case 'open:kl': {
           // 2026-12-14（G4）：从面板直接打开机器人 kl 实例的 Web 界面（带启动 token 的地址才不是 401）

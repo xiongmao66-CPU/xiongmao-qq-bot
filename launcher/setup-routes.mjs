@@ -1,4 +1,6 @@
 // 首次使用向导与记忆迁移的 HTTP 路由。
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   loadConfig, redactConfig, checkEnvironment, checkNode, saveSetupConfig,
   createMemoryExport, importMemoryPackage, listMemorySummary, mergeSetupConfig
@@ -22,12 +24,15 @@ async function readJsonBody(req, { limit = 66 * 1024 * 1024 } = {}) {
  * 处理 /api/setup/* 与 /api/memory/*。返回 true 表示已响应（调用方直接 return）。
  * 依赖外部传入 json 响应器与 projectRoot（仓库根，config.json 所在处）。
  */
-export async function handleSetupRoute(req, res, url, { projectRoot, json }) {
+export async function handleSetupRoute(req, res, url, { projectRoot, json, onSaved }) {
   const p = url.pathname;
   if (p === '/api/setup/state' && req.method === 'GET') {
     const { exists, config } = loadConfig(projectRoot);
+    let panel = {};
+    try { panel = JSON.parse(fs.readFileSync(path.join(projectRoot, 'launcher', 'panel.config.json'), 'utf8')); } catch {}
     json(res, 200, {
       ok: true, exists, config: redactConfig(config), memory: listMemorySummary(projectRoot, config),
+      panel: { qqExe: String(panel.qqExe || ''), snowlumaDir: String(panel.snowlumaDir || ''), snowlumaWebuiPort: Number(panel.snowlumaWebuiPort) || 5099, hasSnowlumaPassword: (() => { try { return !!JSON.parse(fs.readFileSync(path.join(projectRoot, 'launcher', '.snowluma-auth.json'), 'utf8')).password; } catch { return false; } })() },
       node: checkNode(), platform: process.platform, arch: process.arch
     });
     return true;
@@ -52,6 +57,8 @@ export async function handleSetupRoute(req, res, url, { projectRoot, json }) {
     try {
       const result = saveSetupConfig(projectRoot, body?.fields ?? body ?? {}, { dryRun: body?.dryRun === true });
       const { config } = loadConfig(projectRoot);
+      // 保存后让面板热更新内存里的路径配置（QQ / SnowLuma 目录 / WebUI 端口）。
+      try { if (typeof onSaved === 'function') onSaved(result); } catch {}
       json(res, 200, { ...result, memory: listMemorySummary(projectRoot, config) });
     } catch (e) { json(res, 400, { ok: false, error: String(e?.message ?? e) }); }
     return true;

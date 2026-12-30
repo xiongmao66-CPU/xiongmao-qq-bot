@@ -47,6 +47,26 @@ t('向导配置拒绝非法 URL、QQ 号与端口', () => {
   assert.throws(() => core.mergeSetupConfig({}, { dsh: { baseUrl: 'ftp://x' }, ownerQQ: 'abc', consolePort: 80, allow: { private: ['not-a-qq'] } }), /baseUrl|QQ|consolePort/);
 });
 
+t('saveSetupConfig 同时保存面板路径配置与 SnowLuma 管理密码（密码不进 config.json）', () => {
+  fs.writeFileSync(path.join(project, 'config.json'), JSON.stringify({ existing: true }));
+  const r = core.saveSetupConfig(project, {
+    ownerQQ: '10001', allow: { private: ['10001'] },
+    panel: { qqExe: 'C:/QQ/QQ.exe', snowlumaDir: 'C:/OneBot/gateway', snowlumaWebuiPort: '5100' },
+    snowlumaPassword: 'x-test-pass'
+  });
+  assert.ok(r.panelConfig && fs.existsSync(r.panelConfig));
+  assert.ok(r.snowlumaAuth && fs.existsSync(r.snowlumaAuth));
+  const panel = JSON.parse(fs.readFileSync(r.panelConfig, 'utf8'));
+  assert.equal(panel.qqExe, 'C:/QQ/QQ.exe');
+  assert.equal(panel.snowlumaDir, 'C:/OneBot/gateway');
+  assert.equal(panel.snowlumaWebuiPort, 5100);
+  const auth = JSON.parse(fs.readFileSync(r.snowlumaAuth, 'utf8'));
+  assert.equal(auth.password, 'x-test-pass');
+  const cfgText = fs.readFileSync(path.join(project, 'config.json'), 'utf8');
+  assert.ok(!cfgText.includes('x-test-pass'), '密码不应写进 config.json');
+  assert.ok(!cfgText.includes('snowlumaPassword'), '密码字段不应进 config.json');
+});
+
 t('saveSetupConfig 创建备份并可读取回', () => {
   fs.writeFileSync(path.join(project, 'config.json'), JSON.stringify({ existing: true }));
   const r = core.saveSetupConfig(project, { ownerQQ: '10001', allow: { private: ['10001'] } });

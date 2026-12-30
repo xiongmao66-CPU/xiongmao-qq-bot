@@ -1,6 +1,16 @@
-# 验证记录 · 2026-12-28
+# 验证记录 · 2026-12-31
 
-**这一版的公开仓库副本通过了离线回归。** 29 个测试文件以 Node.js v24.22.1 运行、全部退出码为 0。此验证未登录真实 QQ、未启动维护实例、未从公开版发出任何消息。代码在这次公开同步前已在维护实例独立发布；公开版不作“部署后直接可用”的证明。
+**这一版的公开仓库副本通过了离线回归。** 32 个测试文件以 Node.js v24.22.1 运行、全部退出码为 0。此验证未登录真实 QQ、未启动维护实例、未从公开版发出任何消息。
+
+## 2026-12-31 · 面板内置安装/更新、启动前置补齐
+
+- `node scripts/run-public-tests.mjs`：**32/32 个测试文件通过**（在 2026-12-28 的 31 个基础上加 `test-install-core.mjs`）。`test-install-core.mjs` 10/10；`test-setup-onboarding.mjs` 9/9（新增面板路径与密码保存）；`test-setup-http.mjs` 7/7。
+- 隔离面板实测（`PANEL_PORT=3299`、`PANEL_HOST=127.0.0.1`，同一份公开仓库）：`GET /` 200、`GET /setup` 200；`/api/state` 返回 `hook`、`snowluma.webuiPort=5099`；`/api/install/info` 返回 `version=0.3.2`、读 GitHub 最新发布 `v0.3.1` 且不提示更新；`/api/panel-config` 返回路径回显。
+- 隔离向导保存测试：保存 `panel.config.json`（qqExe/snowlumaDir/snowlumaWebuiPort）、`.snowluma-auth.json`（password），且密码不写入 `config.json`。
+- 未验证：没有在真实 3210 面板上点「一键安装/修复」跑完整覆盖 + npm install（会动公开副本依赖与程序文件）；没有实测启动 QQ / SnowLuma / DSH（公开副本的 `panel.config.json` 指向占位路径 `C:/OneBot`）；exe 未重新构建（本机 dotnet SDK 10，缺 net8 Windows 桌面 targeting pack，由 GitHub Actions 构建）。
+- 真实环境里 `hook:botonly` 的登录/连接逻辑与维护版一致，本次只是公开版文案改成「网关连接」并把端口改为可配置，未改调用顺序。
+
+## 2026-12-28 · 历史记录（原文保留）
 
 ## 2026-12-28 · 向导、记忆迁移与安装器
 

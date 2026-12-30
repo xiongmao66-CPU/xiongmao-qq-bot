@@ -1,5 +1,16 @@
 # 更新记录
 
+## 2026-12-31
+
+### 公开版
+
+- **面板内置安装/更新。** 控制面板新增「程序安装与更新」卡：检查 GitHub 最新 Release、一键安装/修复。逻辑在 `launcher/install-core.mjs`：下载 `xiongmao-qq-bot-source.zip` → 按 `SHA256SUMS.txt` 校验 SHA-256 → 解压 → 只覆盖程序文件（`config.json`、`data/`、`state/`、`roles/`、`audio/`、`node_modules/`、`launcher/` 下的密钥与配置、`.webview2/` 等受保护路径一律跳过）→ `npm install`。接口 `/api/install/info`、`/api/install/run`、`/api/install/status`；同时只允许一次安装。**只做代码覆盖，不替你重启正在运行的服务，也不下载/安装 Node.js。**
+- **启动全部更完整。** 公开版补齐 `start.bat`、`launcher/launch-hidden.vbs`、`launcher/awake-guard.ps1`；没有 `tools/node.exe` 时自动用启动面板的 Node；DSH 路径改为环境变量/用户目录探测，不再写死维护者机器路径；网关管理端口可在 `panel.config.json` 配 `snowlumaWebuiPort`；网关管理密码可在向导里填（只存本机 `.snowluma-auth.json`）。`start:all` / `hook:botonly` / 后台重试逻辑与维护版一致，只是界面文案改成「网关连接」。
+- **首次向导补本机路径。** 可填 QQ.exe、OneBot 网关目录、管理页端口和网关管理密码；保存时写 `launcher/panel.config.json`，并热更新面板内存里的路径配置。
+- **页脚点星。** 控制面板最下方加一行求星小字，链接到项目主页。
+- **版本。** package.json 与 exe 升到 0.3.2；安装器仍是独立 exe，和面板内置安装共用同一 Release 资产。
+- 新增 `scripts/test-install-core.mjs`（10 项：版本门槛、版本比较、资产选择、受保护路径、覆盖、校验失败拒绝、解压、假 fetch 全流程）并登记进 `run-public-tests.mjs`；`test-setup-onboarding.mjs` 增到 9 项（含面板路径与密码保存）。
+
 ## 2026-12-28
 
 ### 公开版

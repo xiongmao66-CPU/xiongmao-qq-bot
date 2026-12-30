@@ -57,6 +57,13 @@
       <label>面板端口 <input id="consolePort" type="number" min="1024" max="65535" placeholder="3100" /></label>
       <label>会话工作目录（可选）<input id="sessionCwd" type="text" placeholder="留空使用默认" /></label>
     </div>
+    <p class="hint" style="margin-top:14px">本机程序路径（给面板的「启动全部」等管理操作用；不填则面板用默认探测值）：</p>
+    <div class="grid">
+      <label>QQ.exe 路径 <input id="qqExe" type="text" placeholder="例如 C:/OneBot/QQ.exe" /></label>
+      <label>OneBot 网关目录（SnowLuma）<input id="snowlumaDir" type="text" placeholder="目录里应有 launcher.bat" /></label>
+      <label>SnowLuma 管理页端口 <input id="snowlumaWebuiPort" type="number" min="1024" max="65535" placeholder="5099" /></label>
+      <label>SnowLuma 管理密码（可选，只存本机）<input id="snowlumaPassword" type="password" autocomplete="off" placeholder="已配置则留空保持" /></label>
+    </div>
     <div class="actions">
       <button id="btnSave" class="primary">保存配置</button>
       <button id="btnCheck">环境体检</button>
@@ -92,7 +99,7 @@ let loaded = null;
 function toast(msg, ms = 5000) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.display = 'none'; }, ms); }
 function listText(a) { return Array.isArray(a) ? a.join(', ') : ''; }
 function hasToken(v) { return typeof v === 'string' && v.length > 0; }
-function fillForm(cfg, exists) {
+function fillForm(cfg, exists, panelFields) {
   const d = cfg.dsh || {}, s = cfg.snowluma || {}, allow = cfg.allow || {};
   $('dshBaseUrl').value = d.baseUrl || 'http://127.0.0.1:3080';
   $('dshProvider').value = d.provider || '';
@@ -108,6 +115,12 @@ function fillForm(cfg, exists) {
   $('allowGroups').value = listText(allow.groups);
   $('consolePort').value = cfg.consolePort || 3100;
   $('sessionCwd').value = cfg.sessionCwd || '';
+  const p = panelFields || {};
+  $('qqExe').value = p.qqExe || '';
+  $('snowlumaDir').value = p.snowlumaDir || '';
+  $('snowlumaWebuiPort').value = p.snowlumaWebuiPort || 5099;
+  $('snowlumaPassword').value = '';
+  $('snowlumaPassword').placeholder = p.hasSnowlumaPassword ? '已配置（留空保持不变）' : '可留空';
   $('cfgBadge').textContent = exists ? '已有配置' : '示例配置（尚未保存）';
 }
 function collect() {
@@ -122,6 +135,8 @@ function collect() {
   fields.ownerQQ = $('ownerQQ').value.trim();
   fields.allow.private = $('allowPrivate').value.split(/[\s,，]+/).filter(Boolean);
   fields.allow.groups = $('allowGroups').value.split(/[\s,，]+/).filter(Boolean);
+  fields.panel = { qqExe: $('qqExe').value.trim(), snowlumaDir: $('snowlumaDir').value.trim(), snowlumaWebuiPort: $('snowlumaWebuiPort').value.trim() };
+  const sp = $('snowlumaPassword').value.trim(); if (sp) fields.snowlumaPassword = sp;
   return fields;
 }
 function renderChecks(env) {
@@ -138,7 +153,7 @@ async function api(url, opts) {
 async function load() {
   try {
     const j = await api('/api/setup/state');
-    loaded = j; fillForm(j.config, j.exists);
+    loaded = j; fillForm(j.config, j.exists, j.panel || {});
     $('memSummary').textContent = (j.memory || []).map(m => m.name + '：' + m.files + ' 个文件 / ' + m.bytes + ' 字节').join(' · ') || '暂无记忆文件';
   } catch (e) { toast('读取配置失败：' + e.message); }
 }
@@ -147,8 +162,9 @@ $('btnSave').onclick = async () => {
   try {
     const j = await api('/api/setup/save', { method: 'POST', body: JSON.stringify({ fields: collect() }) });
     loaded = loaded || {}; loaded.config = j.config; loaded.exists = true;
-    fillForm(j.config, true);
-    $('saveMsg').textContent = '已保存 config.json' + (j.backup ? '（旧文件已备份为 ' + j.backup + '）' : '') + '；桥接重启后加载新配置。';
+    const panelFields = collect().panel;
+    fillForm(j.config, true, panelFields);
+    $('saveMsg').textContent = '已保存 config.json' + (j.backup ? '（旧文件已备份为 ' + j.backup + '）' : '') + '；桥接重启后加载新配置。面板路径已同时保存到 panel.config.json。';
     toast('配置已保存');
     if (j.memory) $('memSummary').textContent = j.memory.map(m => m.name + '：' + m.files + ' 个文件 / ' + m.bytes + ' 字节').join(' · ');
   } catch (e) { $('saveMsg').textContent = '保存失败：' + e.message; toast('保存失败：' + e.message); }

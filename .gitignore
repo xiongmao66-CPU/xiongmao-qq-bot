@@ -10,6 +10,14 @@ _tmp-publish/
 /launcher/.panel-token
 /launcher/.panel-config.json
 /launcher/panel.config.json
+/launcher/.snowluma-auth.json
+/launcher/.room-auth.json
+/launcher/.webview2/
+/launcher/.kl-want-running
+/launcher/.awake-guard.status
+/launcher/.cleanup-last.json
+/local-embed/node_modules/
+/local-embed/models/
 /launcher/tts-warmup.json
 /launcher/tts-model.json
 /launcher/.panel-boot.log

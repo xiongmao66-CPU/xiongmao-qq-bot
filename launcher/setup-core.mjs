@@ -188,7 +188,38 @@ export function saveSetupConfig(projectRoot, fields, { dryRun = false } = {}) {
     fs.copyFileSync(cfgFile, backup);
   }
   atomicWrite(cfgFile, JSON.stringify(next, null, 2) + '\n');
-  return { ok: true, config: redactConfig(next), backup: backup || null };
+  // 面板自身的路径配置（QQ / OneBot 网关目录）也由向导一起保存；只写白名单字段。
+  let panelCfgFile = null;
+  try {
+    if (isPlainObject(fields.panel)) {
+      panelCfgFile = path.join(projectRoot, 'launcher', 'panel.config.json');
+      let old = {};
+      try { old = JSON.parse(stripBom(fs.readFileSync(panelCfgFile, 'utf8'))); } catch {}
+      const nextPanel = { ...old };
+      for (const k of ['qqExe', 'snowlumaDir', 'ttsStartScript']) {
+        if (typeof fields.panel[k] === 'string') nextPanel[k] = fields.panel[k].trim();
+      }
+      for (const k of ['panelPort', 'snowlumaWebuiPort']) {
+        if (fields.panel[k] !== undefined && fields.panel[k] !== '') {
+          const n = Number(fields.panel[k]);
+          if (Number.isInteger(n) && n >= 1024 && n <= 65535) nextPanel[k] = n;
+        }
+      }
+      atomicWrite(panelCfgFile, JSON.stringify(nextPanel, null, 2) + '\n');
+    }
+  } catch {}
+  // SnowLuma 管理密码（只存本机 launcher/.snowluma-auth.json，不回显）。留空表示不修改。
+  let snowlumaAuth = null;
+  try {
+    if (typeof fields.snowlumaPassword === 'string' && fields.snowlumaPassword.trim()) {
+      snowlumaAuth = path.join(projectRoot, 'launcher', '.snowluma-auth.json');
+      let old = {};
+      try { old = JSON.parse(stripBom(fs.readFileSync(snowlumaAuth, 'utf8'))); } catch {}
+      old.password = fields.snowlumaPassword.trim();
+      atomicWrite(snowlumaAuth, JSON.stringify(old, null, 2) + '\n');
+    }
+  } catch {}
+  return { ok: true, config: redactConfig(next), backup: backup || null, panelConfig: panelCfgFile, snowlumaAuth: snowlumaAuth || null };
 }
 
 /** 记忆根目录：与 memory-graph.js / mcp-diary.js / relations.js 的约定一致。 */
