@@ -1,4 +1,4 @@
-// 面板「启动全部」/面板「启用语音模型」把 GPT-SoVITS 放后台加载时，launcher 会写 tts-warmup.json。
+// 面板「启用语音模型」（可选项，不随「启动全部」自动拉起）把 GPT-SoVITS 放后台加载时，launcher 会写 tts-warmup.json。
 // 桥接在标记有效期内等 TTS 真正就绪（端口已监听 + /health loaded）再发 /say，
 // 避免加载窗口内语音合成失败被降级成文字（2026-12-26）。
 import fs from 'node:fs';

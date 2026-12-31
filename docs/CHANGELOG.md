@@ -2,6 +2,11 @@
 
 ### v0.3.3 之后（未发版）
 
+- **「启动全部」只拉起机器人真正需要的服务。** `launcher/server.mjs` 的 `startAllParallel` 去掉语音模型（GPT-SoVITS）探测与后台加载：启动全部只起 QQ、OneBot 网关、kl、向量服务与桥接（向量服务是记忆召回的一部分，必要的）。语音模型是可选组件，改成只在面板点「启用语音模型」(tts:enable) 时才启动，不再随 start:all 把大模型塞进用户电脑；`docs/ARCHITECTURE.md`、`docs/PITFALLS.md`、`docs/VOICE.md`、`src/tts-warmup-wait.js` 与面板/演示页的 TTS 文案同步（卡片标题「语音模型 · GPT-SoVITS（可选）」、离线提示改为「可选组件，点启用才会拉起」）。
+- 本轮前面两节所述的未签名说明与上游来源重写同属 v0.3.3 之后的未发版改动。
+
+### v0.3.3 之后（未发版）
+
 - **安装包未签名说明。** README 安装段落与 docs/SETUP.md 增加提示：安装包没有代码签名证书（NotSigned），Windows SmartScreen 可能提示未知发布者；给出核对 SHA256SUMS、点「更多信息 → 仍要运行」、PowerShell `Unblock-File` 三种处理；安装器 WinForms 窗口副标题也加了同样一句话。
 - **上游来源重写。** README「致谢与上游来源」与 THIRD_PARTY_NOTICES 1.1 节：新增早期桥接仓库 Derpyu520/qq-bridge（上游已归档）；把 2026-12-31 找回来的五篇小黑盒文章（早期搭建框架 3a68729c4e4b、进阶篇 51c6729d32e0、五层记忆 778572b6486a、四层记忆 ad0972b90668、插件生态 a05172b8a44f）列成表，注明各篇提供的思路；删除原先「早期文章清单未能找回」的未核实说明。
 

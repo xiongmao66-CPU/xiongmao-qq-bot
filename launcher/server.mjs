@@ -1140,15 +1140,16 @@ const LOCAL_EMBED_PORT = Number(process.env.LOCAL_EMBED_PORT) || 9310;
 
 // ── 本地 GPT-SoVITS 语音合成服务（3211）：面板状态卡 / 开关 / 恢复 ───────────
 // 只读探 /health（1.5 秒超时）；服务离线时返回 online:false，不拖慢面板。
-// 语音栈是可选组件：路径在 panel.config.json 的 ttsStartScript 里配置（默认空 = 没装）。
+// 语音栈是可选组件：路径在 panel.config.json 的 ttsStartScript 里配置（默认空 = 没装）；
+// 不随「启动全部」拉起，只有用户单独点「启用语音模型」才会启动。
 const TTS_PORT = Number(process.env.TTS_PORT) || 3211;
 const TTS_BASE = 'http://127.0.0.1:' + TTS_PORT;
 let TTS_START_SCRIPT = String(PANEL_CFG.ttsStartScript || '').replace(/\\\\/g, '/');
-// 语音模型启用开关（面板持久化）：一键启动只在 enabled!=false 时拉起。
+// 语音模型启用开关（面板持久化）：只在用户显式点「启用语音模型」时拉起，不随「启动全部」自动启动。
 // 单独关闭 = enabled=false + 立即停进程；启用 = enabled=true + 立即拉起；停止全部不改变启用开关。
 const TTS_TOGGLE_FILE = path.join(ROOT, 'tts-model.json');
 let ttsHealthCache = { at: 0, data: null };
-// 一键启动/面板启用把语音模型放后台加载时，这里存着那次加载的 Promise（/api/state 用它区分「加载中」与「离线」）。
+// 面板「启用语音模型」把语音模型放后台加载时，这里存着那次加载的 Promise（/api/state 用它区分「加载中」与「离线」）。
 let ttsWarmup = null;
 let ttsWarmupEpoch = 0;
 let ttsWarmupError = null;   // { at, note } 最近一次后台加载失败的原因（成功后清空）
@@ -1174,11 +1175,11 @@ function resetTtsWarmup() {
 }
 
 /**
- * 语音模型后台加载（一键启动 start:all 与面板「启用语音模型」共用）。
+ * 语音模型后台加载（只由面板「启用语音模型」调用；不随「启动全部」自动启动）。
  * 不阻塞调用方：立即返回同一个 Promise，重复调用不会重复拉进程；就绪/失败/超时写 boot 日志，
  * 并且 /api/state.tts.warming、tts.warmupError 同步反映状态。
  */
-function ensureTtsWarmup(src = 'start:all') {
+function ensureTtsWarmup(src = 'tts:enable') {
   if (ttsWarmup) return ttsWarmup;
   const myEpoch = ++ttsWarmupEpoch;
   const startedAt = Date.now();
@@ -1301,13 +1302,12 @@ function stopLocalEmbed() {
   return ps(script, 15000);
 }
 
-/** 一键启动（2026-12-26 并行化）：独立服务同时拉，只保留真正的前置依赖。
- *  QQ + SnowLuma → 注入机器人；kl + 向量服务 → 桥接。
- *  kl / 向量服务 / 语音模型 与 QQ / SnowLuma 同时起：kl 的 8 个 MCP 配了自动重连
+/** 一键启动（2026-12-26 并行化）：只拉起机器人运行需要的服务。
+ *  QQ + SnowLuma → 连接机器人；kl + 向量服务（记忆召回的一部分）→ 桥接。
+ *  kl / 向量服务 与 QQ / SnowLuma 同时起：kl 的 8 个 MCP 配了自动重连
  *  （reconnect.enabled，500ms 起），桥接后到也会自己连上。
- *  语音模型最慢（冷启动 16~25s）：放后台加载（写 tts-warmup.json 让合成调用方等它就绪），
- *  startAll 只等核心链路就绪就返回；注入失败（如 QQ 还没登录要扫码）也不阻塞桥接，转后台看守。
- *  返回 notes 仍按原顺序拼回，allOk 判据对核心链路不变。 */
+ *  语音模型（GPT-SoVITS）是可选组件，不在这里启动：只有用户手动点「启用语音模型」才加载，
+ *  避免把大模型一次性塞进用户电脑。注入失败（如 QQ 还没登录要扫码）转后台看守，不阻塞桥接。 */
 let startAllRun = null;
 function startAll() {
   if (startAllRun) { bootLog('start:all 已在运行中，复用本次启动结果'); return startAllRun; }
@@ -1322,11 +1322,10 @@ async function startAllParallel() {
   const waitPort = (port, ms) => waitPortOpen(port, ms, 250);
   const brPort = Number(new URL(bridgeBase()).port) || 3100;
 
-  // 一次并行快照：已经在跑的不重复拉起
-  const [snap0, slUp0, klUp0, embedUp0, ttsUp0] = await Promise.all([
+  // 一次并行快照：已经在跑的不重复拉起（语音模型是可选组件，这里不探测也不启动）
+  const [snap0, slUp0, klUp0, embedUp0] = await Promise.all([
     procSnapshot(true).catch(() => ({ qq: 0 })),
     probePort(SNOWLUMA_WEBUI_PORT), probePort(KL_PORT), probePort(LOCAL_EMBED_PORT),
-    ttsModelEnabled() ? probePort(TTS_PORT) : Promise.resolve(false),
   ]);
 
   // ── 相互独立的服务并行起 ──────────────────────────────────────
@@ -1391,16 +1390,8 @@ async function startAllParallel() {
   const qqP = settle('QQ', qqJob), snowP = settle('SnowLuma', snowJob), klP = settle('kl', klJob);
   const embedP = settle('向量服务', embedJob);
 
-  // 语音模型最慢（冷启动 16~25s）：交给 ensureTtsWarmup 后台加载（写 tts-warmup.json 让调用方等它就绪），
-  // 不 await 它；加载完 boot 日志记一行，状态卡从「加载中」变「在线」。
-  let ttsNoteFinal = null;
-  let ttsP;
-  if (!TTS_START_SCRIPT) ttsP = Promise.resolve('语音模型：未配置（panel.config.json 的 ttsStartScript）');
-  else if (!ttsModelEnabled()) ttsP = Promise.resolve('语音模型：已关闭（不启动）');
-  else if (ttsUp0) ttsP = Promise.resolve('语音模型：已在跑');
-  else ttsP = ensureTtsWarmup('start:all');
-  Promise.resolve(ttsP).then((note) => { ttsNoteFinal = note; }).catch(() => {});
-
+  // 语音模型是可选组件：不随「启动全部」自动拉起（不能一上来就把大模型塞进用户电脑）。
+  // 需要时由用户在面板单独点「启用语音模型」(tts:enable) 才会启动。
   // ── 注入：只快速试一次；QQ 还没登录（要扫码）时不阻塞桥接，交给后台看守继续补注入 ──
   let injectNoteFinal = null;
   const injectJob = (async () => {
@@ -1414,7 +1405,7 @@ async function startAllParallel() {
   })();
   settle('网关', injectJob).then((note) => { injectNoteFinal = note; }).catch(() => {});
 
-  // ── 桥接：等 kl + 向量服务（不等注入/QQ 扫码、不等 TTS 加载） ──
+  // ── 桥接：等 kl + 向量服务（不等注入/QQ 扫码） ──
   const bridgeJob = (async () => {
     await Promise.all([klP, embedP]);
     if (await probePort(brPort, '127.0.0.1', 400, true)) { stamp('bridge'); return '桥接：已在跑'; }
@@ -1429,8 +1420,7 @@ async function startAllParallel() {
     qqP, snowP, klP, embedP, settle('桥接', bridgeJob),
   ]);
   const injectNote = injectNoteFinal ?? '网关：正在确认连接（QQ 登录后会自动接上）';
-  const ttsNote = ttsNoteFinal ?? '语音模型：正在后台加载';
-  const notes = [qqNote, snowNote, injectNote, klNote, embedNote, ttsNote, bridgeNote];
+  const notes = [qqNote, snowNote, injectNote, klNote, embedNote, bridgeNote];
   const allOk = notes.every((n) => !/失败|未成功|还没起来/.test(n));
   const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
   const stages = Object.entries(doneAt).map(([k, v]) => k + '=' + (v / 1000).toFixed(1) + 's').join(' ');

@@ -40,7 +40,7 @@
 
 `npm run panel` 用系统 Node 启动面板。要管理本机进程，在 `launcher/panel.config.json` 配置 `snowlumaDir`、`qqExe`、`panelPort`，可选 `ttsStartScript`；首次向导里也能填写 QQ.exe、网关目录、管理页端口与密码，保存时写进同一份配置（密码只存本机）。仓库现在自带 `start.bat`、`launcher/launch-hidden.vbs` 与 `launcher/awake-guard.ps1`，没有 `tools/node.exe` 时面板退回用启动它的 `node`。QQ 客户端、OneBot 网关（SnowLuma）、DSH 和模型仍需自备并指向真实安装位置；部分依赖私有运维文件（`docs/交接包-20261118/verify.mjs`）的核对按钮在公开版里会失败，这是预期。
 
-「启动全部」并行拉起独立进程，语音在后台加载，网关连上机器人失败时转后台重试。「停止全部」会停止桥接、网关、向量和语音服务，不包含 kl。若 DSH 由外部启动器托管，保持[单一启停入口](MAINTENANCE.md)。
+「启动全部」并行拉起机器人运行所需的进程（QQ、OneBot 网关、kl、向量服务、桥接），网关连上机器人失败时转后台重试；向量服务是记忆召回的必要组成，会一起启动。语音模型（GPT-SoVITS）是可选组件，**不随「启动全部」拉起**，只有手动点「启用语音模型」才会启动。「停止全部」会停止桥接、网关、向量和语音服务，不包含 kl。若 DSH 由外部启动器托管，保持[单一启停入口](MAINTENANCE.md)。
 
 面板「程序安装与更新」卡可以检查 GitHub 最新发布并一键安装/修复：下载 `xiongmao-qq-bot-source.zip`、按 `SHA256SUMS.txt` 校验、解压覆盖程序文件（`config.json`、`data/`、`state/`、`roles/`、`audio/`、`node_modules/`、`launcher/` 下的密钥与配置受保护，不覆盖），再运行 `npm install`。逻辑在 `launcher/install-core.mjs`，与 `installer/` 的 exe 相互独立。
 

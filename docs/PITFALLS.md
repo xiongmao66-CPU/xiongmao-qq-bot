@@ -114,7 +114,7 @@
 - **做法**：`stopSnowluma()` 结束时删除该锁；`start:all` 的 snow 分支在 5099/3000/3001 全空、且锁写入超过 10 秒时也先清残留锁再起。不要用「等 2 分钟就好了」当修复。
 
 ### D6. 一键启动的等待顺序（2026-12-26 起）
-- 这是**面板的启动动作**（`POST /api/action {"action":"start:all"}`），不是 `start.bat`：各独立服务并行拉起，注入等 QQ 进程 + SnowLuma，桥接等 kl + 向量服务；注入只快速试一次、未确认转后台看守，不挡桥接；语音模型（TTS）放后台加载、`/api/state.tts.warming` 为 true，加载完成后变「在线」。
+- 这是**面板的启动动作**（`POST /api/action {"action":"start:all"}`），不是 `start.bat`：机器人需要的服务并行拉起，注入等 QQ 进程 + SnowLuma，桥接等 kl + 向量服务（向量服务是记忆召回的一部分）；注入只快速试一次、未确认转后台看守，不挡桥接。语音模型（TTS）是可选组件，**不随 start:all 启动**；只有点「启用语音模型」(tts:enable) 才会在后台加载，此时 `/api/state.tts.warming` 为 true，加载完成后变「在线」。
 - 手动整链重启时（不走面板）仍建议 OneBot 网关 → 桥接 → 机器人 DSH 实例的固定顺序；这与面板并行化不冲突（面板的 kl 端 MCP 配了自动重连）。
 - 公开版只提供[等待模块](../src/tts-warmup-wait.js)和加载标记。本机桥接另外接入了合成调用，加载时先等待，合成失败才改发文字。启动失败/找不到脚本时 `/api/state.tts.warmupError` 有原因，面板点「启用语音模型」重试。
 

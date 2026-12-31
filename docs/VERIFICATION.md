@@ -2,6 +2,12 @@
 
 **这一版的公开仓库副本通过了离线回归。** 32 个测试文件以 Node.js v24.22.1 运行、全部退出码为 0。此验证未登录真实 QQ、未启动维护实例、未从公开版发出任何消息。
 
+## 2026-12-31 · 启动全部只起机器人需要的服务
+
+- 用户要求：软件只需要拉起对机器人有用的东西，语音模型是选择性拉起、不能一次性全塞到用户电脑里；向量服务是组成记忆的一部分、必要的拉起项目。改 `launcher/server.mjs`：`startAllParallel` 不再探测 TTS 端口、不再 `ensureTtsWarmup('start:all')`、notes 去掉语音模型项（保留 QQ/SnowLuma/网关/kl/向量/桥接）；`ensureTtsWarmup` 默认 src 改为 tts:enable，唯一调用点是 `tts:enable`。向量服务 embedJob 保留不变。
+- 同步改文案：`launcher/index.html` 与 `docs/demo/panel.html`（TTS 标题加「（可选）」，离线提示改为只有点启用才拉起），`docs/ARCHITECTURE.md`、`docs/PITFALLS.md` D6、`docs/VOICE.md`、`src/tts-warmup-wait.js` 注释。
+- 验证：`node --check launcher/server.mjs` 通过；`node scripts/run-public-tests.mjs` 32/32 通过；未在真实环境点启动全部（会拉真实服务），代码层面 startAllParallel 已无 TTS 探测/加载语句。
+
 ## 2026-12-31 · 未签名说明与上游来源（v0.3.3 之后）
 
 - 五篇小黑盒文章用无头 Edge 打开 www.xiaoheihe.cn/app/bbs/link/<id> 读到标题与正文：3a68729c4e4b《从零养一只住在QQ里的AI小鲸鱼『真·傻瓜式操作』》（文中给出 pinganbbOvO/ai-companion-kit 与 Derpyu520/qq-bridge）；51c6729d32e0《进阶篇｜（日记 · 听歌 · 会主动找你 · 给她一台手机）》；778572b6486a《我找了让鲸鱼娘永生的方法，不再受上下文限制》；ad0972b90668《还在担心你的小鲸鱼命不久矣？四层记忆框架让你的小鲸鱼永生！》；a05172b8a44f《安装插件给“小鲸鱼”deepseek完整的一生》。share 短链直接抓只有 SPA 外壳，标题是从渲染后的正文读到的。

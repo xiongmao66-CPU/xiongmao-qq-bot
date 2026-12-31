@@ -66,7 +66,7 @@
 
 ### 2.3 加载等待：等待模块与面板
 
-- `launcher/server.mjs` 把语音模型当作可选组件：`panel.config.json` 的 `ttsStartScript` 默认为空，路径未配置时 `start:all` 与 `tts:enable` 都不会拉起服务；`tts-model.json` 里关闭了模型时，`start:all` 跳过启动，`tts:enable` 会把开关重新打开再启动。面板的 `tts:enable`、`tts:disable`、`tts:reset` 分别对应启用、停止与 `POST /guard/reset`；状态卡只读 `/health`，1.5 秒超时。
+- `launcher/server.mjs` 把语音模型当作可选组件：`panel.config.json` 的 `ttsStartScript` 默认为空，未配置时 `tts:enable` 也不会拉起服务；**`start:all` 不启动语音模型**（不把大模型一次性塞进用户电脑），只有用户显式点「启用语音模型」(`tts:enable`) 才会后台加载；`tts-model.json` 里关闭了模型时 `tts:enable` 会把开关重新打开再启动。面板的 `tts:enable`、`tts:disable`、`tts:reset` 分别对应启用、停止与 `POST /guard/reset`；状态卡只读 `/health`，1.5 秒超时。
 - 后台加载时，launcher 在自己的目录写 `launcher/tts-warmup.json`，内容是 `{startedAt, expiresAt, src}`，TTL 90 秒。加载完成、失败或停止时会清掉这个标记。
 - `src/tts-warmup-wait.js` 提供 `waitForTtsWarmup({ file, ttsUrl, ... })`：读取标记，无标记、已过期或 `ttsUrl` 非法时立即返回 false；标记有效时轮询同源 `/health`，满足 `ok !== false && model_loaded !== false && guard.state === 'loaded' && !busy` 才返回 true。标记中途消失时先补测一次 `/health` 再退出；等待受 `expiresAt` 与 `timeoutMs`（默认 60 秒）共同限制，超时返回 false，调用方按原逻辑继续。
 - [等待模块](../src/tts-warmup-wait.js)有[独立测试](../scripts/test-tts-warmup-wait.mjs)。只有本机桥接在合成前调用它，公开版没有这一步。

@@ -345,7 +345,7 @@
       </div>
 
       <div class="botstate ttsstate" id="ttsState">
-        <div class="bs-head"><span class="dot" id="tts-dot"></span><span id="tts-title">语音模型 · GPT-SoVITS</span><span class="bs-truth" id="tts-truth">读取中…</span></div>
+        <div class="bs-head"><span class="dot" id="tts-dot"></span><span id="tts-title">语音模型 · GPT-SoVITS（可选）</span><span class="bs-truth" id="tts-truth">读取中…</span></div>
         <div class="bs-rows">
           <div class="bs-row"><span class="k">合成状态</span><span class="v" id="tts-status">—</span></div>
           <div class="bs-row"><span class="k">语音模型开关</span><span class="v" id="tts-model">—</span></div>
@@ -609,7 +609,7 @@ function renderTtsState(t) {
     set('tts-status', t.online ? '已关闭开关（服务进程仍在，点「关闭语音模型」可停止）' : '已关闭（一键启动不会启动它）', 'warn');
     set('tts-rss', '—'); set('tts-vram', '—'); set('tts-guard', '—'); set('tts-synth', '—');
   } else if (!t.online && t.warming) {
-    // 一键启动把语音模型放后台加载：加载期间别显示「离线·未运行」，否则用户会以为没拉起来
+    // 点「启用语音模型」后模型在后台加载：加载期间别显示「离线·未运行」，否则用户会以为没拉起来
     if (dot) dot.className = 'dot warn';
     if (truth) truth.textContent = '加载中';
     set('tts-status', '正在后台加载模型…（文字聊天已可用，约 20 秒）', 'warn');
@@ -625,7 +625,7 @@ function renderTtsState(t) {
   } else if (!t.online) {
     if (dot) dot.className = 'dot bad';
     if (truth) truth.textContent = '离线';
-    set('tts-status', '离线 · 未运行（点「启用语音模型」或「启动全部」拉起）', 'bad');
+    set('tts-status', '离线 · 未运行（可选组件，点「启用语音模型」才会拉起）', 'bad');
     set('tts-rss', '—'); set('tts-vram', '—');
     set('tts-guard', '—'); set('tts-synth', '—');
   } else {
