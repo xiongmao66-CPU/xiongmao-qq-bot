@@ -8,7 +8,7 @@ namespace XiongmaoSetup;
 
 internal static class Program
 {
-    public const string Version = "0.3.5";
+    public const string Version = "0.3.6";
     public const string Repo = "xiongmao66-CPU/xiongmao-qq-bot";
     public static readonly string SourceZipUrl = $"https://github.com/{Repo}/releases/latest/download/xiongmao-qq-bot-source.zip";
     public static readonly string DefaultDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "xiongmao-qq-bot");

@@ -1,6 +1,6 @@
 {
   "name": "xiongmao-qq-bot",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "private": true,
   "license": "MIT",
   "description": "QQ bot bridge: OneBot v11 gateway <-> DeepSeek Harness Web API. QQ messages become agent prompts, replies go back to QQ. Includes a local control panel, memory tools and visual dashboards.",
