@@ -316,6 +316,7 @@
         <div class="subtitle">本机服务 · 只监听 127.0.0.1</div>
       </div>
       <div class="head-actions">
+        <button class="btn-setup" id="btnOpenWindow" type="button" title="用独立窗口打开控制面板">独立窗口</button>
         <a class="btn-setup" href="/setup" title="首次使用向导">首次使用向导</a>
         <button class="iconbtn" title="刷新" aria-label="刷新状态" onclick="refresh(true)">⟳</button>
       </div>
@@ -1122,6 +1123,14 @@ function startInstPoll() {
     } catch (e) { /* 安装中面板可能短暂不可用 */ }
   }, 1500);
 }
+$('btnOpenWindow')?.addEventListener('click', async () => {
+  try {
+    const r = await fetch('/api/open', { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.ok === false) toast('打不开独立窗口：' + (j.error || ('HTTP ' + r.status)));
+    else toast('已打开独立窗口');
+  } catch (e) { toast('打不开独立窗口：' + e.message); }
+});
 $('btnInstallCheck')?.addEventListener('click', async () => {
   $('instLog').textContent = '正在检查最新发布…';
   const j = await loadInstallInfo();

@@ -8,7 +8,10 @@
    - Git（可选，已有源码目录不需要）
    - 本机 DSH 端口 3080、OneBot HTTP 3000、OneBot WS 3001（可选项，启动对应服务后才会通过）
 3. 选择安装目录（默认 `%LOCALAPPDATA%\xiongmao-qq-bot`），点击「安装并打开首次使用向导」。
-4. 安装器下载 `xiongmao-qq-bot-source.zip`、运行 `npm install`，如果目录里还没有 `config.json` 就从示例复制一份，然后启动面板并打开 http://127.0.0.1:3210/setup 。
+4. 安装器下载 `xiongmao-qq-bot-source.zip`、覆盖程序文件（跳过受保护的用户数据）、运行 `npm install`，如果目录里还没有 `config.json` 就从示例复制一份，然后启动面板并打开 http://127.0.0.1:3210/setup 。
+   - 安装目录会记在 `%LOCALAPPDATA%\xiongmao-qq-bot\installer-state.json`，下次打开 exe 自动回填上次选的目录；
+   - 已有 `package.json` 的目录也照样下载最新源码并覆盖（保留 `config.json`、`data/`、`state/` 等受保护路径），不用重新选目录；
+   - 安装完成后创建桌面快捷方式「鲲澜控制面板」，指向 `launcher\launch-panel.vbs`（面板没在跑时自动起 `node launcher/server.mjs` 再打开面板）。
 5. 在向导页填写 DSH 与 OneBot 连接信息，点「环境体检」，再点「保存配置」。
 
 > exe 只做环境检测、下载源码、安装依赖和打开向导，不会修改 QQ、OneBot 网关或 DSH 的配置，也不会自动安装 Node.js 或 Git。没有 Node.js 时请先安装 Node.js 22 LTS。
@@ -23,6 +26,7 @@
 2. 点「一键安装 / 修复」：下载 `xiongmao-qq-bot-source.zip` → 按同 release 的 `SHA256SUMS.txt` 做 SHA-256 校验 → 解压 → 覆盖程序文件 → 跑 `npm install`。
 3. 覆盖时会跳过受保护路径：`config.json`、`scripts/privacy-rules.json`、`package-lock.json`、`data/`、`state/`、`roles/`、`audio/`、`node_modules/`、`local-embed/models/`、`launcher/` 下的令牌与配置、`.git/`、`.webview2/` 等，所以记忆、角色和设置不会被冲掉。
 4. 完成后重启面板和桥接生效（安装期间关闭正在运行的桥接/网关会使覆盖更干净）。
+5. 面板右上角「独立窗口」按钮会用 Edge `--app` 或系统浏览器打开一个独立窗口入口。
 
 面板页面最下面有一行求助点星的小字，链接到项目主页。
 

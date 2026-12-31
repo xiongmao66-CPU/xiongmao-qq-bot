@@ -1,7 +1,8 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 
 namespace XiongmaoSetup;
 
@@ -65,11 +66,58 @@ internal static class Program
         }
         catch { return false; }
     }
-}
+    public static readonly string StateFile = Path.Combine(DefaultDir, "installer-state.json");
+    public static string LoadRememberedDir()
+    {
+        try
+        {
+            if (File.Exists(StateFile))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(StateFile));
+                if (doc.RootElement.TryGetProperty("installDir", out var v))
+                {
+                    var s = v.GetString();
+                    if (!string.IsNullOrWhiteSpace(s)) return s!;
+                }
+            }
+        }
+        catch { }
+        return DefaultDir;
+    }
+    public static void SaveRememberedDir(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(StateFile)!);
+            var json = JsonSerializer.Serialize(new { installDir = dir, version = Version, updatedAt = DateTime.UtcNow.ToString("o") });
+            File.WriteAllText(StateFile, json);
+        }
+        catch { }
+    }
+    public static void WriteShortcutPs1(string dir)
+    {
+        var target = Path.Combine(dir, "launcher", "launch-panel.vbs").Replace("'", "''");
+        var work = Path.Combine(dir, "launcher").Replace("'", "''");
+        var icon = Path.Combine(dir, "launcher", "assets", "icon.ico").Replace("'", "''");
+        var ps = "$ErrorActionPreference = 'Stop'\r\n" +
+            "$sh = New-Object -ComObject WScript.Shell\r\n" +
+            "$desk = [Environment]::GetFolderPath('Desktop')\r\n" +
+            "$lnk = $sh.CreateShortcut((Join-Path $desk ('鲲澜控制面板.lnk')))\r\n" +
+            "$lnk.TargetPath = Join-Path $env:SystemRoot 'System32\\wscript.exe'\r\n" +
+            "$lnk.Arguments = '\"' + target + '\"'\r\n" +
+            "$lnk.WorkingDirectory = '" + work + "'\r\n" +
+            "$lnk.Description = 'xiongmao-qq-bot 控制面板'\r\n" +
+            "$lnk.IconLocation = '" + icon + ",0'\r\n" +
+            "$lnk.Save()\r\n";
+        var f = Path.Combine(Path.GetTempPath(), "xiongmao-shortcut-" + Guid.NewGuid().ToString("N") + ".ps1");
+        File.WriteAllText(f, ps, new UTF8Encoding(true));
+        try { Run("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + f + "\"", timeoutMs: 20000); } catch { }
+        try { File.Delete(f); } catch { }
+    }
 
 internal sealed class SetupForm : Form
 {
-    readonly TextBox dirBox = new() { Text = Program.DefaultDir, Dock = DockStyle.Fill };
+    readonly TextBox dirBox = new() { Text = Program.LoadRememberedDir(), Dock = DockStyle.Fill };
     readonly ListView checks = new() { View = View.Details, FullRowSelect = true, Dock = DockStyle.Fill, Columns = { "检测项", "结果" } };
     readonly TextBox log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Height = 160 };
     readonly Button btnCheck = new() { Text = "重新检测环境", AutoSize = true };
@@ -150,37 +198,42 @@ internal sealed class SetupForm : Form
             Append("安装目录：" + dir);
             await Task.Run(async () =>
             {
-                if (!File.Exists(Path.Combine(dir, "package.json")))
+                Directory.CreateDirectory(dir);
+                var zip = Path.Combine(Path.GetTempPath(), "xiongmao-qq-bot-source-" + Guid.NewGuid().ToString("N") + ".zip");
+                Invoke(() => Append(File.Exists(Path.Combine(dir, "package.json")) ? "检测到已有安装，下载最新源码覆盖更新（保留配置与数据）…" : "下载源码包（GitHub Release）…"));
+                using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
                 {
-                    Directory.CreateDirectory(dir);
-                    var zip = Path.Combine(Path.GetTempPath(), "xiongmao-qq-bot-source-" + Guid.NewGuid().ToString("N") + ".zip");
-                    Invoke(() => Append("下载源码包（GitHub Release）…"));
-                    using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
-                    {
-                        http.DefaultRequestHeaders.UserAgent.ParseAdd("xiongmao-qq-bot-setup/" + Program.Version);
-                        using var resp = await http.GetAsync(Program.SourceZipUrl, HttpCompletionOption.ResponseHeadersRead);
-                        if (!resp.IsSuccessStatusCode) throw new Exception("源码包下载失败：HTTP " + (int)resp.StatusCode + "。" + "也可从 GitHub Releases 页面手动下载并解压到该目录。");
-                        await using var fs = File.Create(zip); await resp.Content.CopyToAsync(fs);
-                    }
-                    var tmpDir = Path.Combine(Path.GetTempPath(), "xiongmao-extract-" + Guid.NewGuid().ToString("N"));
-                    ZipFile.ExtractToDirectory(zip, tmpDir);
-                    var entries = Directory.GetFileSystemEntries(tmpDir);
-                    var srcRoot = entries.Length == 1 && Directory.Exists(entries[0]) ? entries[0] : tmpDir;
-                    foreach (var ent in Directory.GetFileSystemEntries(srcRoot))
-                    {
-                        var name = Path.GetFileName(ent); var dest = Path.Combine(dir, name);
-                        if (Directory.Exists(ent)) { if (Directory.Exists(dest)) Directory.Delete(dest, true); CopyDirectory(ent, dest); }
-                        else File.Copy(ent, dest, true);
-                    }
-                    try { File.Delete(zip); } catch { }
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("xiongmao-qq-bot-setup/" + Program.Version);
+                    using var resp = await http.GetAsync(Program.SourceZipUrl, HttpCompletionOption.ResponseHeadersRead);
+                    if (!resp.IsSuccessStatusCode) throw new Exception("源码包下载失败：HTTP " + (int)resp.StatusCode + "。" + "也可从 GitHub Releases 页面手动下载并解压到该目录。");
+                    await using var fs = File.Create(zip); await resp.Content.CopyToAsync(fs);
                 }
-                else { Invoke(() => Append("目录中已有源码，跳过下载。")); }
+                var tmpDir = Path.Combine(Path.GetTempPath(), "xiongmao-extract-" + Guid.NewGuid().ToString("N"));
+                ZipFile.ExtractToDirectory(zip, tmpDir);
+                var entries = Directory.GetFileSystemEntries(tmpDir);
+                var srcRoot = entries.Length == 1 && Directory.Exists(entries[0]) ? entries[0] : tmpDir;
+                int copied = 0, skipped = 0;
+                foreach (var rel in WalkFiles(srcRoot))
+                {
+                    if (IsProtected(rel)) { skipped++; continue; }
+                    var from = Path.Combine(srcRoot, rel.Replace('/', Path.DirectorySeparatorChar));
+                    var to = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                    File.Copy(from, to, true);
+                    copied++;
+                }
+                try { File.Delete(zip); } catch { }
+                try { Directory.Delete(tmpDir, true); } catch { }
+                Invoke(() => Append("已写入 " + copied + " 个文件，跳过 " + skipped + " 个受保护文件。"));
                 if (!File.Exists(Path.Combine(dir, "config.json")) && File.Exists(Path.Combine(dir, "config.example.json")))
-                    File.Copy(Path.Combine(dir, "config.example.json"), Path.Combine(dir, "config.json"));
+                    File.Copy(Path.Combine(dir, "config.example.json"), Path.Combine(dir, "config.json"), true);
+                Program.SaveRememberedDir(dir);
                 Invoke(() => Append("运行 npm install（可能需要几分钟）…"));
                 var npm = Program.Run("npm.cmd", "install --no-audit --no-fund", dir, 900000);
                 if (npm.code != 0) throw new Exception("npm install 失败：" + npm.text + "\n请检查网络/npm 后重新点击安装。");
-                Invoke(() => Append("依赖安装完成。启动控制面板与向导…"));
+                WriteLauncherVbs(dir);
+                Program.WriteShortcutPs1(dir);
+                Invoke(() => Append("依赖安装完成，已创建桌面快捷方式「鲲澜控制面板」。启动控制面板与向导…"));
                 await StartPanelAndOpenWizardAsync(dir);
             });
         }
@@ -188,14 +241,74 @@ internal sealed class SetupForm : Form
         finally { SetBusy(false); }
     }
 
-    static void CopyDirectory(string src, string dest)
+    static readonly string[] ProtectedPrefixes = new[]
     {
-        Directory.CreateDirectory(dest);
-        foreach (var ent in Directory.GetFileSystemEntries(src))
+        "node_modules", ".git", ".github", "data", "state", "roles", "audio",
+        "launcher/.panel-token", "launcher/.snowluma-auth.json", "launcher/.room-auth.json",
+        "launcher/panel.config.json", "launcher/.panel-boot.log", "launcher/tts-model.json",
+        "launcher/tts-warmup.json", "launcher/.webview2", "launcher/.panel-serve.log",
+        "launcher/.awake.json", "launcher/.awake-guard.status", "launcher/.cleanup-last.json",
+        "installer/bin", "installer/obj", "local-embed/models", "local-embed/node_modules",
+        "skills/xiongmao-tbgjx/insult-quotes.json", "skills/xiongmao-tbgjx/insult-rounds.json",
+    };
+    static readonly string[] ProtectedFiles = new[] { "config.json", "scripts/privacy-rules.json", "package-lock.json" };
+
+    static bool IsProtected(string rel)
+    {
+        var s = rel.Replace('\\', '/').TrimStart('.', '/');
+        if (s.Length == 0) return true;
+        foreach (var f in ProtectedFiles) if (s == f) return true;
+        foreach (var p in ProtectedPrefixes) if (s == p || s.StartsWith(p + "/")) return true;
+        return false;
+    }
+
+    static List<string> WalkFiles(string root)
+    {
+        var list = new List<string>();
+        void Walk(string dir, string rel)
         {
-            var name = Path.GetFileName(ent); var target = Path.Combine(dest, name);
-            if (Directory.Exists(ent)) CopyDirectory(ent, target); else File.Copy(ent, target, true);
+            foreach (var d in Directory.GetDirectories(dir))
+            {
+                var name = Path.GetFileName(d);
+                Walk(d, rel.Length == 0 ? name : rel + "/" + name);
+            }
+            foreach (var f in Directory.GetFiles(dir))
+            {
+                var name = Path.GetFileName(f);
+                list.Add(rel.Length == 0 ? name : rel + "/" + name);
+            }
         }
+        Walk(root, "");
+        return list;
+    }
+
+    static void WriteLauncherVbs(string dir)
+    {
+        var launcherDir = Path.Combine(dir, "launcher");
+        Directory.CreateDirectory(launcherDir);
+        var server = Path.Combine(launcherDir, "server.mjs");
+        var vbs = "Option Explicit\r\n" +
+            "Dim dir, sh, url, http, ok\r\n" +
+            "dir = \"" + dir.Replace("\"", "\"\"") + "\"\r\n" +
+            "Set sh = CreateObject(\"WScript.Shell\")\r\n" +
+            "url = \"http://127.0.0.1:3210/\"\r\n" +
+            "ok = False\r\n" +
+            "On Error Resume Next\r\n" +
+            "Set http = CreateObject(\"WinHttp.WinHttpRequest.5.1\")\r\n" +
+            "http.SetTimeouts 1000, 1000, 1000, 1000\r\n" +
+            "http.Open \"GET\", url, False\r\n" +
+            "http.Send\r\n" +
+            "If Err.Number = 0 Then ok = True\r\n" +
+            "Err.Clear\r\n" +
+            "If Not ok Then\r\n" +
+            "  sh.CurrentDirectory = dir\r\n" +
+            "  sh.Run \"node \"\"\" & \"" + server.Replace("\"", "\"\"") + "\"\"\", 0, False\r\n" +
+            "  WScript.Sleep 2500\r\n" +
+            "End If\r\n" +
+            "On Error GoTo 0\r\n" +
+            "sh.Run url, 1, False\r\n" +
+            "WScript.Quit 0\r\n";
+        File.WriteAllText(Path.Combine(launcherDir, "launch-panel.vbs"), vbs, new UTF8Encoding(false));
     }
 
     async Task StartPanelAndOpenWizardAsync(string dir)
@@ -215,4 +328,5 @@ internal sealed class SetupForm : Form
         var psi = new ProcessStartInfo("node", '"' + server + '"') { UseShellExecute = true, WorkingDirectory = dir, WindowStyle = ProcessWindowStyle.Minimized };
         Process.Start(psi);
     }
+}
 }

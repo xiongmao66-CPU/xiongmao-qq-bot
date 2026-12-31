@@ -5,6 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import * as core from '../launcher/install-core.mjs';
+import * as setup from '../installer/apply-update.mjs';
 
 let pass = 0, failed = 0;
 function t(name, fn) { try { fn(); pass++; console.log('✅ ' + name); } catch (e) { failed++; console.log('❌ ' + name + ' — ' + (e?.message ?? e)); } }
@@ -167,6 +168,48 @@ t('ensureLocalEmbedDeps：缺依赖时调用 npmInstall 补装，齐全时跳过
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+
+t('安装器辅助：记住上次安装目录（空/状态读写）', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xiongmao-setup-state-'));
+  const fallback = path.join(tmp, 'default');
+  assert.equal(setup.rememberInstallDir(tmp, fallback), fallback);
+  const picked = path.join(tmp, 'my dir');
+  setup.writeState(picked, '1.2.3', tmp);
+  assert.equal(setup.rememberInstallDir(tmp, fallback), picked);
+  assert.equal(setup.readState(tmp).version, '1.2.3');
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+t('安装器辅助：覆盖旧安装时保护配置/数据，更新源码文件', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xiongmao-setup-overwrite-'));
+  const src = path.join(tmp, 'src'), dst = path.join(tmp, 'dst');
+  fs.mkdirSync(path.join(src, 'launcher'), { recursive: true });
+  fs.mkdirSync(path.join(dst, 'data'), { recursive: true });
+  fs.writeFileSync(path.join(src, 'package.json'), '{"version":"0.9.0"}');
+  fs.writeFileSync(path.join(src, 'launcher', 'index.html'), 'new-ui');
+  fs.writeFileSync(path.join(src, 'config.json'), '{"overwrite":true}');
+  fs.writeFileSync(path.join(dst, 'package.json'), '{"version":"0.1.0"}');
+  fs.writeFileSync(path.join(dst, 'config.json'), '{"keep":true}');
+  fs.writeFileSync(path.join(dst, 'data', 'x.txt'), 'user');
+  const r = setup.installFromDir(src, dst);
+  assert.equal(r.copied, 2);
+  assert.equal(fs.readFileSync(path.join(dst, 'package.json'), 'utf8'), '{"version":"0.9.0"}');
+  assert.equal(fs.readFileSync(path.join(dst, 'launcher', 'index.html'), 'utf8'), 'new-ui');
+  assert.equal(fs.readFileSync(path.join(dst, 'config.json'), 'utf8'), '{"keep":true}');
+  assert.equal(fs.readFileSync(path.join(dst, 'data', 'x.txt'), 'utf8'), 'user');
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+t('安装器辅助：快捷方式脚本指向 launcher\\launch-panel.vbs', () => {
+  const ps = setup.makeShortcutPs1('C:/Apps/xiongmao-qq-bot');
+  assert.ok(ps.includes('WScript.Shell'));
+  assert.ok(ps.includes('launch-panel.vbs'));
+  assert.ok(ps.includes('xiongmao-qq-bot'));
+  const vbs = setup.makeLauncherVbs('C:/Apps/xiongmao-qq-bot');
+  assert.ok(vbs.includes('server.mjs'));
+  assert.ok(vbs.includes('http://127.0.0.1:3210/'));
+  assert.ok(vbs.includes('WScript.Shell'));
+});
 
 console.log('\n' + pass + '/' + (pass + failed) + ' 通过');
 process.exit(failed ? 1 : 0);

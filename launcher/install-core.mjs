@@ -15,17 +15,9 @@ export const CHECKSUM_ASSET = 'SHA256SUMS.txt';
 export const MIN_NODE_MAJOR = 22;
 export const MIN_NODE_MINOR = 13;
 
-// 安装 / 更新时绝不覆盖的路径（相对安装根目录，/ 分隔）。
-export const PROTECTED_PREFIXES = [
-  'node_modules', '.git', '.github', 'data', 'state', 'roles', 'audio',
-  'launcher/.panel-token', 'launcher/.snowluma-auth.json', 'launcher/.room-auth.json',
-  'launcher/panel.config.json', 'launcher/.panel-boot.log', 'launcher/tts-model.json',
-  'launcher/tts-warmup.json', 'launcher/.webview2', 'launcher/.panel-serve.log',
-  'launcher/.awake.json', 'launcher/.awake-guard.status', 'launcher/.cleanup-last.json',
-  'installer/bin', 'installer/obj', 'local-embed/models', 'local-embed/node_modules',
-  'skills/xiongmao-tbgjx/insult-quotes.json', 'skills/xiongmao-tbgjx/insult-rounds.json',
-];
-export const PROTECTED_FILES = ['config.json', 'scripts/privacy-rules.json', 'package-lock.json'];
+// 受保护路径与 installer/apply-update.mjs 共用同一份清单（避免两处漂移）。
+import { PROTECTED_PREFIXES, PROTECTED_FILES, isProtected as sharedIsProtected } from '../installer/apply-update.mjs';
+export { PROTECTED_PREFIXES, PROTECTED_FILES };
 
 export function parseNodeVersion(v) {
   const m = /^v?(\d+)\.(\d+)/.exec(String(v || ''));
@@ -86,13 +78,7 @@ export async function fetchLatestRelease({ fetchImpl = fetch, timeoutMs = 12000 
 }
 
 /** 相对路径是否属于受保护的用户数据（安装/更新时跳过）。 */
-export function isProtected(rel) {
-  const s = String(rel || '').replace(/\\/g, '/').replace(/^\.\//, '');
-  if (!s) return true;
-  for (const f of PROTECTED_FILES) if (s === f) return true;
-  for (const p of PROTECTED_PREFIXES) if (s === p || s.startsWith(p + '/')) return true;
-  return false;
-}
+export function isProtected(rel) { return sharedIsProtected(rel); }
 
 /** 递归列出目录下所有文件（相对路径，/ 分隔）。 */
 export function listFiles(root) {
