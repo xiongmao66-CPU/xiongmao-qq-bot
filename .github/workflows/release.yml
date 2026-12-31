@@ -80,11 +80,12 @@ jobs:
         run: |
           $files = @('dist/xiongmao-qq-bot-setup.exe','dist/xiongmao-qq-bot-source.zip','dist/SHA256SUMS.txt')
           $notes = @"
-          Windows 一键安装包（xiongmao-qq-bot-setup.exe，约 70 MB，单文件包含 .NET 运行时）。
+          xiongmao-qq-bot $env:TAG
 
-          使用：双击 exe → 检测 Node.js / Git / DSH / OneBot 端口 → 选择安装目录 → 下载源码、npm install → 打开首次使用向导 http://127.0.0.1:3210/setup
+          Windows 一键安装包（xiongmao-qq-bot-setup.exe，未签名）与源码包。
+          下载后请核对 SHA256SUMS.txt；首次运行如遇 SmartScreen「未知发布者」，核对哈希后点「更多信息 → 仍要运行」。
 
-          需要：Windows 10/11 x64；Node.js >= 22.13.0；Git（可选）。QQ、OneBot 网关（如 SnowLuma）与 DeepSeek Harness 按 README 另行准备。
+          需要：Windows 10/11 x64；Node.js >= 22.13.0。安装与配置见 README 和 releases 页面里的说明。
           "@
           gh release view $env:TAG --repo $env:GITHUB_REPOSITORY 2>$null
           if ($LASTEXITCODE -ne 0) {
