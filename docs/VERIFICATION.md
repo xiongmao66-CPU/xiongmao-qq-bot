@@ -2,6 +2,13 @@
 
 **这一版的公开仓库副本通过了离线回归。** 32 个测试文件以 Node.js v24.22.1 运行、全部退出码为 0。此验证未登录真实 QQ、未启动维护实例、未从公开版发出任何消息。
 
+## 2026-12-31 · 面板整体排版重做（第二轮）
+
+- `launcher/index.html` 重排：左侧 280px 深色导航栏（角色立绘、在线状态、启动全部 / 停止、锚点分区 01–05、版本），主区米白纸底、3×2 运行状态格、语音模型行、带说明文字的入口卡、分组常用操作、三列运维核对、三格安装信息；配色由蓝色渐变改为暖纸底 + 深海军蓝 + 琥珀点缀，标题用衬线字体；同时修复 390px 窄屏（无横向溢出），新增 focus-visible 与 prefers-reduced-motion。JS 逻辑、按钮 data-act、DOM id 全部保留未改；删除了左栏里重复的「首次使用向导」文字链接（右上角保留）。
+- 验证：无头 Edge 1440×2112 整页截图，pageerror 0、控制台错误 0；390×3521 窄屏截图，documentElement.scrollWidth 390=innerWidth，无横向溢出；新 `docs/demo/panel.html` 由新 `launcher/index.html` 重建（保留脱敏替换与 DEMO 数据，mock 在主脚本前）；`docs/screenshots/panel.png` 换成 1440×2112 整页新截图；README 截图区删除了描述截图的那一行文字，只保留图注与演示页说明；CHANGELOG 同步。
+- 隔离面板 `PANEL_PORT=3299` 实测 `GET /` 200、内容含新 `rail-nav` 结构、`/api/state` 仍正常；不是真实 3210 面板。
+- 未验证：真实 3210 面板上的 WebView2 窗口未截图对比（只做了 Edge 无头渲染）。
+
 ## 2026-12-31 · 面板内置安装/更新、启动前置补齐
 
 - `node scripts/run-public-tests.mjs`：**32/32 个测试文件通过**（在 2026-12-28 的 31 个基础上加 `test-install-core.mjs`）。`test-install-core.mjs` 10/10；`test-setup-onboarding.mjs` 9/9（新增面板路径与密码保存）；`test-setup-http.mjs` 7/7。
@@ -12,7 +19,7 @@
 
 ## 2026-12-31 · 公开截图与演示页更新
 
-- `docs/screenshots/panel.png` 重新生成：用 Edge 无头模式打开 `docs/demo/panel.html`（示例数据），视口 1440×1700 整页截图，尺寸 1440×1700（原 1440×1000 只截到上半页），980,472 字节。图片里包含新的「程序安装与更新」卡（v0.3.2 / v0.3.2 已是最新 / Node v24.22.1 / 检查更新 / 一键安装/修复 / 打开发布页）和页面最底部的求星小字。
+- `docs/screenshots/panel.png` 重新生成：用 Edge 无头模式打开 `docs/demo/panel.html`（示例数据），视口 1440×1700 整页截图，尺寸 1440×1700（原 1440×1000 只截到上半页），980,472 字节（该图已被下一轮「面板整体排版重做」的 1440×2112 整页截图替换）。图片里包含新的「程序安装与更新」卡（v0.3.2 / v0.3.2 已是最新 / Node v24.22.1 / 检查更新 / 一键安装/修复 / 打开发布页）和页面最底部的求星小字。
 - `docs/demo/panel.html` 由 `launcher/index.html` 的文档结构重新生成，保留演示用的脱敏替换（去掉真实账号、使用「演示人格 · 演示环境」、隐藏「首次向导」入口），并新增 `window.DEMO_INSTALL` 示例数据与 `/api/install/*` 的假 fetch；演示 mock 放在主脚本之前，页面加载时 `refresh()` 与 `loadInstallInfo()` 直接拿到示例数据。无头渲染实测 `pageerror` 0、控制台错误 0。
 - 演示页里点「检查更新」「一键安装 / 修复」只显示「演示环境：此按钮仅作展示，不会执行真实操作」，不会联网或改文件。
 
