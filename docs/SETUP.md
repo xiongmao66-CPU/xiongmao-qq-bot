@@ -59,8 +59,8 @@ npm run panel
 推送 `v*` tag 会触发 `.github/workflows/release.yml`：
 
 ```powershell
-git tag v0.3.2
-git push origin v0.3.2
+git tag v0.3.3
+git push origin v0.3.3
 ```
 
 工作流会构建自包含单文件 `xiongmao-qq-bot-setup.exe`、打包同 tag 的 `xiongmao-qq-bot-source.zip`、生成 `SHA256SUMS.txt` 并创建 GitHub Release。也可以手动在 Actions 里触发并填写已存在的 tag。
