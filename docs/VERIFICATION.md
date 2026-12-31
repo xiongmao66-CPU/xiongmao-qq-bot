@@ -2,6 +2,12 @@
 
 **这一版的公开仓库副本通过了离线回归。** 32 个测试文件以 Node.js v24.22.1 运行、全部退出码为 0。此验证未登录真实 QQ、未启动维护实例、未从公开版发出任何消息。
 
+## 2026-12-31 · 未签名说明与上游来源（v0.3.3 之后）
+
+- 五篇小黑盒文章用无头 Edge 打开 www.xiaoheihe.cn/app/bbs/link/<id> 读到标题与正文：3a68729c4e4b《从零养一只住在QQ里的AI小鲸鱼『真·傻瓜式操作』》（文中给出 pinganbbOvO/ai-companion-kit 与 Derpyu520/qq-bridge）；51c6729d32e0《进阶篇｜（日记 · 听歌 · 会主动找你 · 给她一台手机）》；778572b6486a《我找了让鲸鱼娘永生的方法，不再受上下文限制》；ad0972b90668《还在担心你的小鲸鱼命不久矣？四层记忆框架让你的小鲸鱼永生！》；a05172b8a44f《安装插件给“小鲸鱼”deepseek完整的一生》。share 短链直接抓只有 SPA 外壳，标题是从渲染后的正文读到的。
+- README 与 THIRD_PARTY_NOTICES 重写来源表，删除「文章清单未能找回」的旧说明；THIRD_PARTY_NOTICES 增加 Derpyu520/qq-bridge 一行（GitHub API 查得其许可 NOASSERTION、archived=true）。
+- README / SETUP / 安装器 WinForm 副标题加入未签名（NotSigned）说明与放行方式；本地 `dotnet build` 0 警告 0 错误。
+
 ## 2026-12-31 · 面板整体排版重做（第二轮）
 
 - `launcher/index.html` 重排：左侧 280px 深色导航栏（角色立绘、在线状态、启动全部 / 停止、锚点分区 01–05、版本），主区米白纸底、3×2 运行状态格、语音模型行、带说明文字的入口卡、分组常用操作、三列运维核对、三格安装信息；配色由蓝色渐变改为暖纸底 + 深海军蓝 + 琥珀点缀，标题用衬线字体；同时修复 390px 窄屏（无横向溢出），新增 focus-visible 与 prefers-reduced-motion。JS 逻辑、按钮 data-act、DOM id 全部保留未改；删除了左栏里重复的「首次使用向导」文字链接（右上角保留）。

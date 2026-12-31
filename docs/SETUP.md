@@ -13,6 +13,8 @@
 
 > exe 只做环境检测、下载源码、安装依赖和打开向导，不会修改 QQ、OneBot 网关或 DSH 的配置，也不会自动安装 Node.js 或 Git。没有 Node.js 时请先安装 Node.js 22 LTS。
 
+> **安装包未签名**：本项目没有购买代码签名证书，`xiongmao-qq-bot-setup.exe` 的 Authenticode 状态是 NotSigned。Windows SmartScreen 可能显示「Windows 已保护你的电脑 / 未知发布者」，这是未签名且下载量少的应用的默认拦截，不代表检出病毒。请先用同 Release 的 `SHA256SUMS.txt` 核对 SHA-256，确认一致后点「更多信息 → 仍要运行」；也可以在 PowerShell 里 `Unblock-File .\xiongmao-qq-bot-setup.exe` 去掉网络标记。安装器只写 `%LOCALAPPDATA%` 下的安装目录，不需要管理员权限（不会触发 UAC），也不会修改 QQ、网关或 DSH 的配置。
+
 ## 在面板里安装 / 修复 / 更新
 
 双击 exe 是从零安装；已经装着时不用再下载 exe，控制面板底部「程序安装与更新」卡可以直接完成同样的事：

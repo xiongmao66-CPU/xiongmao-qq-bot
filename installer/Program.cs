@@ -84,7 +84,7 @@ internal sealed class SetupForm : Form
         Width = 760; Height = 640; MinimumSize = new Size(620, 500);
         StartPosition = FormStartPosition.CenterScreen;
         var title = new Label { Text = "xiongmao-qq-bot · 环境检测与安装", Font = new Font(Font.FontFamily, 15f, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 0, 0, 6) };
-        var sub = new Label { Text = "先检测 Node.js / Git / 本机服务端口。安装包会下载源码、安装依赖并打开浏览器向导；不会改动 QQ 或 DSH 配置。", AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 0, 0, 12) };
+        var sub = new Label { Text = "先检测 Node.js / Git / 本机服务端口。安装包会下载源码、安装依赖并打开浏览器向导；不会改动 QQ 或 DSH 配置。\n提示：本项目未购买代码签名证书，本程序是未签名应用；Windows 可能提示「未知发布者」，核对哈希后点「更多信息 → 仍要运行」即可。", AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 0, 0, 12) };
         var dirPanel = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
         dirPanel.Controls.Add(new Label { Text = "安装目录：", AutoSize = true, Padding = new Padding(0, 8, 0, 0) });
         dirPanel.Controls.Add(dirBox); dirBox.Width = 450; dirPanel.Controls.Add(btnBrowse);

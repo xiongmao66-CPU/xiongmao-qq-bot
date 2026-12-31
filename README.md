@@ -93,6 +93,9 @@ QQ 客户端 → OneBot v11 网关 → **qq-bridge** → DeepSeek Harness（DSH�
 
 向导页（<http://127.0.0.1:3210/setup>）可以填写连接信息、本机 QQ 与网关路径、做环境体检，以及导出/导入记忆与日记。控制面板右上角也有「首次向导」入口，底部「程序安装与更新」卡可以检查最新发布并一键安装/修复（只会覆盖程序文件，配置和记忆保留）。手动方式与断线重连说明都在[安装与向导](docs/SETUP.md)。
 
+> **未签名提示**：本项目的安装包（`xiongmao-qq-bot-setup.exe`）没有购买代码签名证书，是未签名文件。从浏览器下载后双击，Windows 10/11 的 Microsoft Defender SmartScreen 可能会弹出「Windows 已保护你的电脑 / 此应用发布者未知」。这不是病毒判定，而是未签名应用的默认拦截。处理方式：先用 `SHA256SUMS.txt` 核对文件哈希，再点「更多信息 → 仍要运行」，或在 PowerShell 执行 `Unblock-File .\xiongmao-qq-bot-setup.exe` 去掉网络标记后运行。安装器不需要管理员权限，也不会关闭你的杀毒软件。项目自带的主面板是本地网页，由安装器启动，没有这个提示。
+
+
 **1. 先连通 QQ 和网关。** 登录 QQ，启动 OneBot v11 网关，确认账号在线。记录 HTTP、正向 WebSocket 地址和访问令牌。
 
 **2. 准备桥接。** 首次安装执行以下命令。已有配置时不要覆盖它。
@@ -170,14 +173,28 @@ npm run test:offline
 
 这套项目能长成现在这样，离不开下面这些公开项目与文章。除特别注明外，相关代码按各自仓库的许可使用；我们对其做了适配、删改和再组合，**上游项目不承担本仓库的修改后果**。
 
+### 直接借鉴的公开项目与代码
+
 | 领域 | 来源 | 我们借了什么 / 改了什么 | 许可与声明位置 |
 | --- | --- | --- | --- |
-| 早期整体架构 | [pinganbbOvO/ai-companion-kit](https://github.com/pinganbbOvO/ai-companion-kit) | 项目的基本架构从它发展而来，之后进行了大量增删；现在的桥接、面板与工具体系已与其不同 | MIT；见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) |
+| 早期整体架构 / 搭建框架 | [pinganbbOvO/ai-companion-kit](https://github.com/pinganbbOvO/ai-companion-kit) | 项目的早期框架来自它，之后进行了大量增删；现在的桥接、面板与工具体系已与其不同 | MIT；见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) |
+| 早期桥接本体 | [Derpyu520/qq-bridge](https://github.com/Derpyu520/qq-bridge) | 早期的桥接程序（SnowLuma OneBot ↔ DeepSeek Harness）是这个仓库，后被本仓库改名并大幅重写；上游仓库已归档 | 上游未声明标准 SPDX（GitHub 归类 NOASSERTION）；仅沿用其早期思路，当前代码以本仓库 MIT 发布 |
 | 星露谷玩法接入 | [mlkgrnt/dsh-junimo](https://github.com/mlkgrnt/dsh-junimo) | 使用其 DSH 插件与 Junimo MCP 工具，按本仓库的预设有选择地开放；另附的插件目录保留原 LICENSE | MIT；见 `plugins/dsh-junimo/`、[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md) |
 | 3D 小屋模板 | [sh2234113/feiyu-room-template](https://github.com/sh2234113/feiyu-room-template) | 小屋架构与前端模板来自这里；上游模型在本机部署时问题较多，我们做了改名、性能补丁与资源补齐，前端并非逐字节原样 | MIT；模型素材的再分发请另核原作者授权 |
 | 记忆星图 | [y083245/dsh-memory-brain](https://github.com/y083245/dsh-memory-brain) | 记忆星图从该项目的实时脑图页面改造而来，并经过本地补丁与适配；该仓库早期也以 `qq-bridge` 为名，是四层/外部记忆框架的参考之一 | 上游许可为 Other（未声明标准 SPDX）；本项目只借鉴页面与接口思路并已重写适配，详见[来源声明](THIRD_PARTY_NOTICES.md) |
-| 记忆架构文章 | [小黑盒文章（链接）](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=ad0972b90668&new_post_share_style_v2=1) | 早期注释提到「四层记忆框架，2026-10-29 按小黑盒文章实现」。维护者未能从现有历史记录确认就是这一篇，也不能确认全部参考文章；此处保留可能线索 | 未核实；文章版权归原作者，代码实现不复制其文字 |
 
-记忆星图的来源是能从仓库历史与旧工作副本中找回的：本机上它对应的上游为 [y083245/dsh-memory-brain](https://github.com/y083245/dsh-memory-brain)（那一次取用的版本为 `636c933` 附近的 `main`），本地再做过功能增删和视觉/接口适配。更早的「记忆架构参考了哪几篇文章」没有在仓库历史里留下完整清单，**这一项未能找回**；上面的文章链接只是可能来源，不是已证实出处。
+### 早期框架与记忆经验的参考文章（小黑盒）
+
+维护者后来找回了机器人早期搭建和记忆框架所参考的几篇小黑盒文章。它们主要提供搭建流程、思路与踩坑经验，文章里的文字、配置片段与代码不以本项目许可再发布；这里仅作来源致谢与出处标注。文章提到的仓库见上一节表格。
+
+| 主题 | 文章（小黑盒） | 本文里用到了什么 |
+| --- | --- | --- |
+| 早期搭建框架 | [从零养一只住在QQ里的AI小鲸鱼『真·傻瓜式操作』](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=3a68729c4e4b&new_post_share_style_v2=1) | 机器人最早的整体搭建路线：Node、DSH、SnowLuma、qq-bridge 四件套与 `pinganbbOvO/ai-companion-kit`、`Derpyu520/qq-bridge` 两个仓库；本项目的桥接与面板早期就是从这条路线起步的 |
+| 早期进阶玩法 | [进阶篇｜（日记 · 听歌 · 会主动找你 · 给她一台手机）](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=51c6729d32e0&new_post_share_style_v2=1) | 日记、听歌、主动找人、发图/表情、记忆按人存而不是按会话存等玩法思路 |
+| 记忆方法（五层） | [我找了让鲸鱼娘永生的方法，不再受上下文限制](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=778572b6486a&new_post_share_style_v2=1) | 五层记忆法、分层驻留与压缩、按命中记账的遗忘机制，是早期记忆框架的参考之一 |
+| 记忆方法（四层） | [还在担心你的小鲸鱼命不久矣？四层记忆框架让你的小鲸鱼永生！](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=ad0972b90668&new_post_share_style_v2=1) | 四层记忆框架（L0 人设 / L1 识海 / L2 日记 / L3 会话）、识海节点与图扩散/强化、每日巩固与周总结；仓库 `src/memory-graph.js` 开头的「四层记忆框架，2026-10-29 按小黑盒文章实现」指向这里 |
+| 插件生态与玩法 | [安装插件给“小鲸鱼”deepseek完整的一生](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=a05172b8a44f&new_post_share_style_v2=1) | 主动聊天、表情包、QQ 空间动态、写日记给未来的自己、好感度等插件玩法的参考 |
+
+文章里提到的其他项目与工具（DSH、SnowLuma、AstrBot、NapCat、DSH 插件市场的记忆插件等）各自遵循其原作者与上游仓库的许可，本项目没有打包它们的代码，也不对它们的修改后果负责。记忆星图的来源是能从仓库历史与旧工作副本中找回的：本机上它对应的上游为 [y083245/dsh-memory-brain](https://github.com/y083245/dsh-memory-brain)（那一次取用的版本为 `636c933` 附近的 `main`），本地再做过功能增删和视觉/接口适配。
 
 给所有让这套东西变得更好的深夜，也给每一个愿意自己动手搭一遍的人。

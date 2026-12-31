@@ -26,8 +26,19 @@
 | [mlkgrnt/dsh-junimo](https://github.com/mlkgrnt/dsh-junimo) | `plugins/dsh-junimo/` | MIT | DSH 星露谷插件与工具接入；原 LICENSE 保留在目录内 |
 | [sh2234113/feiyu-room-template](https://github.com/sh2234113/feiyu-room-template) | `public/room/` | MIT（模型素材另核） | 3D 小屋前端架构与模板；本地对其改名、做性能补丁并补齐资源 |
 | [y083245/dsh-memory-brain](https://github.com/y083245/dsh-memory-brain) | `public/brain.html` 等 | 上游未声明标准 SPDX（GitHub 归类为 Other） | 实时脑图页面与 `/api/brain/*` 设计参考，经本地补丁与改版后并入；早期版本也曾是 `qq-bridge` 0.5.2 的来源之一 |
+| [Derpyu520/qq-bridge](https://github.com/Derpyu520/qq-bridge) | 早期桥接本体 | 上游未声明标准 SPDX（GitHub 归类 Other/NOASSERTION） | 早期 SnowLuma OneBot ↔ DeepSeek Harness 桥接程序；本仓库早期由其改名并大幅重写，上游仓库已归档 |
 
-**记忆架构的参考文章**：`src/memory-graph.js` 开头注明「四层记忆框架，2026-10-29 按小黑盒文章实现」。维护者未能在历史记录中找回完整文章清单；[小黑盒分享链接](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=ad0972b90668&new_post_share_style_v2=1) 是一条可能线索，**未核实**。文章版权归原作者，本项目不复制其文字。
+**早期框架与记忆经验的参考文章（小黑盒）**：
+
+| 主题 | 文章 | 用到了什么 |
+| --- | --- | --- |
+| 早期搭建框架 | [从零养一只住在QQ里的AI小鲸鱼『真·傻瓜式操作』](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=3a68729c4e4b&new_post_share_style_v2=1) | 四件套搭建路线，以及 `pinganbbOvO/ai-companion-kit`、`Derpyu520/qq-bridge` 两个仓库 |
+| 早期进阶玩法 | [进阶篇｜（日记 · 听歌 · 会主动找你 · 给她一台手机）](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=51c6729d32e0&new_post_share_style_v2=1) | 日记、听歌、主动找人、按人存记忆等玩法思路 |
+| 记忆方法（五层） | [我找了让鲸鱼娘永生的方法，不再受上下文限制](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=778572b6486a&new_post_share_style_v2=1) | 五层记忆法、分层驻留压缩与命中记账 |
+| 记忆方法（四层） | [还在担心你的小鲸鱼命不久矣？四层记忆框架让你的小鲸鱼永生！](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=ad0972b90668&new_post_share_style_v2=1) | 四层记忆框架、识海节点/图扩散/强化、每日巩固与周总结；`src/memory-graph.js` 开头的「四层记忆框架，2026-10-29 按小黑盒文章实现」指这篇 |
+| 插件生态与玩法 | [安装插件给“小鲸鱼”deepseek完整的一生](https://api.xiaoheihe.cn/v3/bbs/app/api/web/share?h_camp=link&h_src=YXBwX3NoYXJl&link_id=a05172b8a44f&new_post_share_style_v2=1) | 主动聊天、表情包、QQ 空间、写日记给未来的自己、好感度等玩法参考 |
+
+文章版权归原作者，本项目不复制其文字；文章提到的 DSH、SnowLuma、AstrBot、NapCat 及 DSH 插件市场记忆插件等第三方各自遵循原许可，本项目未打包其代码。
 
 若你是上述项目作者并认为署名或授权需要调整，请开 issue 联系；若需再分发上游页面或素材，请同时遵守上游许可与素材自身的授权。
 
