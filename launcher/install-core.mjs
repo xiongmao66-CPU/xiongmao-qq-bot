@@ -199,6 +199,18 @@ export function runNpmInstall(targetDir, { timeoutMs = 900000, npm = process.pla
   }
 }
 
+
+/** 检测并补齐 local-embed 依赖（向量服务是记忆召回的一部分；fresh clone 里没有 local-embed/node_modules）。 */
+export function ensureLocalEmbedDeps(bridgeRoot, { log = () => {}, npmInstall = runNpmInstall } = {}) {
+  const dir = path.join(bridgeRoot, 'local-embed');
+  const dep = path.join(dir, 'node_modules', '@huggingface', 'transformers', 'package.json');
+  if (fs.existsSync(dep)) return { ok: true, installed: false };
+  if (!fs.existsSync(path.join(dir, 'package.json'))) return { ok: false, installed: false, error: '找不到 local-embed/package.json' };
+  log('向量服务依赖缺失，运行 npm install（local-embed）…');
+  const r = npmInstall(dir, { timeoutMs: 600000 });
+  if (!r.ok) return { ok: false, installed: false, error: r.output };
+  return { ok: fs.existsSync(dep), installed: true };
+}
 export function readProjectVersion(projectRoot) {
   try { return String(JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8')).version || ''); } catch { return ''; }
 }

@@ -277,6 +277,7 @@
     *{transition:none!important;animation:none!important}
     .panel{scroll-behavior:auto}
   }
+  #botQQInput:focus{outline:2px solid var(--amber);outline-offset:1px;border-color:var(--amber)}
   </style>
 </head>
 <body>
@@ -302,7 +303,7 @@
     </nav>
     <div class="rail-foot">
       <span>本机控制面板</span>
-      <span class="ver">v0.3.4</span>
+      <span class="ver">v0.3.5</span>
     </div>
   </aside>
 
@@ -382,6 +383,23 @@
             <button class="small" data-act="resume">恢复</button>
           </div>
         </section>
+
+        <section class="section" id="botQQSection">
+          <h3>机器人 QQ 号</h3>
+          <p class="subhead" style="margin-top:-4px">这个面板要连接的机器人号；换号时在这里选，不写死一个号。</p>
+          <div class="instbox">
+            <div class="instrow" style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface-2)">
+              <span>当前使用的机器人 QQ</span>
+              <b id="botQQCurrent">—</b>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+              <input id="botQQInput" type="text" inputmode="numeric" placeholder="输入机器人 QQ 号（5~15 位数字）" autocomplete="off" style="flex:1 1 200px;min-height:44px;border:1px solid var(--line-2);border-radius:10px;padding:9px 12px;font-size:14px;color:var(--ink);background:#fff" />
+              <button class="small" id="btnBotQQSave">保存</button>
+              <button class="small" id="btnBotQQAuto" title="清空后自动从网关配置识别">自动识别</button>
+            </div>
+            <p class="hint" id="botQQHint">留空或点「自动识别」= 用网关配置自动匹配（按桥接 accessToken 找 onebot_&lt;QQ&gt;.json）。</p>
+          </div>
+        </section>
       </div>
 
       <div class="col">
@@ -429,7 +447,7 @@
         <div class="instact">
           <button class="small primary" id="btnInstallRun">一键安装 / 修复</button>
           <button class="small" id="btnInstallCheck">检查更新</button>
-          <a class="small" id="instReleaseLink" href="https://github.com/xiongmao66-CPU/xiongmao-qq-bot/releases/latest" target="_blank" rel="noopener">打开发布页</a>
+         
         </div>
         <pre id="instLog" class="jobout">（点「检查更新」查看最新发布）</pre>
       </div>
@@ -1081,7 +1099,6 @@ function renderInstallInfo(j) {
   $('inst-version').textContent = j.version ? 'v' + j.version : '—';
   if (j.latest && j.latest.tag) {
     $('inst-latest').textContent = j.latest.tag + (j.updateAvailable ? '（有更新）' : '（已是最新）');
-    if (j.latest.htmlUrl) $('instReleaseLink').href = j.latest.htmlUrl;
   } else if (j.latestError) $('inst-latest').textContent = '读不到（' + j.latestError + '）';
   if (j.node) $('inst-node').textContent = j.node.version + (j.node.ok ? '（满足 ' + j.node.required + '）' : '（需要 ' + j.node.required + '）');
   if (j.last && j.last.error) $('instLog').textContent = '上次安装失败：' + j.last.error;
@@ -1121,6 +1138,42 @@ $('btnInstallRun')?.addEventListener('click', async () => {
   } catch (e) { $('instLog').textContent = '启动失败：' + e.message; }
 });
 loadInstallInfo();
+
+// ── 机器人 QQ 号选择 ──
+async function loadBotQQ() {
+  try {
+    const r = await fetch('/api/panel-config', { cache: 'no-store' });
+    const j = await r.json();
+    if (!j || !j.ok) return;
+    const eff = j.effectiveBotQQ || j.botQQ || '';
+    $('botQQCurrent').textContent = eff ? eff : '未识别';
+    $('botQQCurrent').style.color = eff ? 'var(--ok)' : 'var(--muted)';
+    if (document.activeElement !== $('botQQInput')) $('botQQInput').value = j.botQQ || '';
+    const cands = Array.isArray(j.botQQCandidates) ? j.botQQCandidates : [];
+    if (cands.length) {
+      $('botQQInput').setAttribute('list', 'botQQList');
+      let dl = $('botQQList');
+      if (!dl) { dl = document.createElement('datalist'); dl.id = 'botQQList'; document.body.appendChild(dl); }
+      dl.innerHTML = cands.map((c) => '<option value="' + c.uin + '">' + (c.tokenMatches ? '与桥接 accessToken 匹配' : '网关配置里的候选') + '</option>').join('');
+      $('botQQHint').textContent = '检测到网关里有这些 QQ 号的配置：' + cands.map((c) => c.uin).join('、') + '。留空 = 自动识别。';
+    }
+  } catch (e) { /* 忽略 */ }
+}
+async function saveBotQQ(value) {
+  try {
+    const r = await fetch('/api/panel-config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ botQQ: String(value || '').trim() }) });
+    const j = await r.json();
+    if (!j || j.ok === false) { toast('设置失败：' + ((j && (j.error || j.detail)) || '未知错误'), 6000); return; }
+    toast(j.detail || '机器人 QQ 号已保存');
+    $('botQQInput').value = j.botQQ || '';
+    await loadBotQQ();
+    refresh(false);
+  } catch (e) { toast('设置失败：' + e.message, 6000); }
+}
+$('btnBotQQSave')?.addEventListener('click', () => saveBotQQ($('botQQInput').value));
+$('btnBotQQAuto')?.addEventListener('click', () => saveBotQQ(''));
+$('botQQInput')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBotQQ($('botQQInput').value); });
+loadBotQQ();
 </script>
 </body>
 </html>

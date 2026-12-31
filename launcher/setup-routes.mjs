@@ -32,7 +32,7 @@ export async function handleSetupRoute(req, res, url, { projectRoot, json, onSav
     try { panel = JSON.parse(fs.readFileSync(path.join(projectRoot, 'launcher', 'panel.config.json'), 'utf8')); } catch {}
     json(res, 200, {
       ok: true, exists, config: redactConfig(config), memory: listMemorySummary(projectRoot, config),
-      panel: { qqExe: String(panel.qqExe || ''), snowlumaDir: String(panel.snowlumaDir || ''), snowlumaWebuiPort: Number(panel.snowlumaWebuiPort) || 5099, hasSnowlumaPassword: (() => { try { return !!JSON.parse(fs.readFileSync(path.join(projectRoot, 'launcher', '.snowluma-auth.json'), 'utf8')).password; } catch { return false; } })() },
+      panel: { qqExe: String(panel.qqExe || ''), snowlumaDir: String(panel.snowlumaDir || ''), snowlumaWebuiPort: Number(panel.snowlumaWebuiPort) || 5099, botQQ: String(panel.botQQ || ''), hasSnowlumaPassword: (() => { try { return !!JSON.parse(fs.readFileSync(path.join(projectRoot, 'launcher', '.snowluma-auth.json'), 'utf8')).password; } catch { return false; } })() },
       node: checkNode(), platform: process.platform, arch: process.arch
     });
     return true;

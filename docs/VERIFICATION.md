@@ -2,6 +2,12 @@
 
 **这一版的公开仓库副本通过了离线回归。** 32 个测试文件以 Node.js v24.22.1 运行、全部退出码为 0。此验证未登录真实 QQ、未启动维护实例、未从公开版发出任何消息。
 
+## 2026-12-31 · v0.3.5：机器人 QQ 号选择 + 依赖检测 + 面板精简
+
+- 隔离面板 3299 实测：`GET /api/panel-config` 返回 `botQQ`/`effectiveBotQQ`/`botQQCandidates`；`POST {"botQQ":"1000000001"}` 返回 ok 且 `effectiveBotQQ=1000000001`；`GET /` 含 botQQSection；测试后已删掉测试 botQQ 值。
+- `ensureLocalEmbedDeps` 单测：缺依赖时调用注入的 npmInstall 补装、齐全后不再调用；`test-install-core.mjs` 11/11；`test-setup-onboarding.mjs` 10/10（新增 botQQ 校验，发现并修掉 panel 保存异常被吞导致非法 QQ 不报错的问题）；全量 32/32。
+- 面板去掉「打开发布页」链接；release.yml 发布说明改为两行；演示页同步 botQQ 卡与 mock；截图 1440×2053。
+
 ## 2026-12-31 · 删除面板「状态快照」区块
 
 - `launcher/index.html`：删除「状态快照」section（7 行数据）、`renderStats(s.stats)` 调用、`renderStats` 函数定义、以及不再使用的 `.rows/.row` CSS；`docs/demo/panel.html` 同步。

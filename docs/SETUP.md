@@ -42,7 +42,7 @@ npm run panel
 | 区域 | 做什么 | 写入哪里 |
 | --- | --- | --- |
 | 连接配置 | DSH 地址/provider/model/令牌，OneBot HTTP/WS 地址与令牌，管理员 QQ、私聊/群聊白名单、面板端口 | `config.json`（与示例合并，未知字段保留；已有令牌留空则不修改；旧配置先备份为 `config.json.bak-*`） |
-| 本机程序路径 | QQ.exe、OneBot 网关目录（含 `launcher.bat`）、网关管理页端口、网关管理密码（可选） | `launcher/panel.config.json`；密码只写 `launcher/.snowluma-auth.json`，不回显、不进 `config.json` |
+| 本机程序路径 | QQ.exe、OneBot 网关目录（含 `launcher.bat`）、网关管理页端口、网关管理密码（可选）、机器人 QQ 号（可选，留空自动识别） | `launcher/panel.config.json`；密码只写 `launcher/.snowluma-auth.json`，不回显、不进 `config.json` |
 | 环境体检 | 逐项显示 Node、config、DSH HTTP、OneBot HTTP/WS 端口、管理员、白名单、模型是否就绪 | 只读检测，不写文件 |
 | 记忆导出 / 导入 | 导出 `data/记忆`、`data/日记`、`data/关系` 为单个 JSON 包；导入可合并或替换 | 导入前自动备份到 `state/memory-import-backups/<时间>/`；不会修改 config.json |
 
@@ -61,8 +61,8 @@ npm run panel
 推送 `v*` tag 会触发 `.github/workflows/release.yml`：
 
 ```powershell
-git tag v0.3.4
-git push origin v0.3.4
+git tag v0.3.5
+git push origin v0.3.5
 ```
 
 工作流会构建自包含单文件 `xiongmao-qq-bot-setup.exe`、打包同 tag 的 `xiongmao-qq-bot-source.zip`、生成 `SHA256SUMS.txt` 并创建 GitHub Release。也可以手动在 Actions 里触发并填写已存在的 tag。

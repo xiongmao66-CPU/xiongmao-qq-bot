@@ -199,6 +199,11 @@ export function saveSetupConfig(projectRoot, fields, { dryRun = false } = {}) {
       for (const k of ['qqExe', 'snowlumaDir', 'ttsStartScript']) {
         if (typeof fields.panel[k] === 'string') nextPanel[k] = fields.panel[k].trim();
       }
+      if (typeof fields.panel.botQQ === 'string') {
+        const q = fields.panel.botQQ.trim();
+        if (q && !/^\d{5,15}$/.test(q)) throw new Error('机器人 QQ 号格式无效（5~15 位数字）');
+        nextPanel.botQQ = q;
+      }
       for (const k of ['panelPort', 'snowlumaWebuiPort']) {
         if (fields.panel[k] !== undefined && fields.panel[k] !== '') {
           const n = Number(fields.panel[k]);
@@ -207,7 +212,7 @@ export function saveSetupConfig(projectRoot, fields, { dryRun = false } = {}) {
       }
       atomicWrite(panelCfgFile, JSON.stringify(nextPanel, null, 2) + '\n');
     }
-  } catch {}
+  } catch (e) { if (/机器人 QQ 号格式无效/.test(String(e && e.message || e))) throw e; }
   // SnowLuma 管理密码（只存本机 launcher/.snowluma-auth.json，不回显）。留空表示不修改。
   let snowlumaAuth = null;
   try {

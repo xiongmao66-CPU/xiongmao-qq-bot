@@ -153,5 +153,20 @@ await ta('installLatest：校验和不匹配时拒绝覆盖', async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+
+t('ensureLocalEmbedDeps：缺依赖时调用 npmInstall 补装，齐全时跳过', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xiongmao-embed-deps-'));
+  fs.mkdirSync(path.join(tmp, 'local-embed'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'local-embed', 'package.json'), '{"dependencies":{"@huggingface/transformers":"^4.3.2"}}');
+  let called = 0;
+  const fakeNpm = (dir) => { called++; fs.mkdirSync(path.join(dir, 'node_modules', '@huggingface', 'transformers'), { recursive: true }); fs.writeFileSync(path.join(dir, 'node_modules', '@huggingface', 'transformers', 'package.json'), '{}'); return { ok: true, output: '' }; };
+  const r1 = core.ensureLocalEmbedDeps(tmp, { npmInstall: fakeNpm });
+  assert.equal(r1.ok, true); assert.equal(r1.installed, true); assert.equal(called, 1);
+  const r2 = core.ensureLocalEmbedDeps(tmp, { npmInstall: fakeNpm });
+  assert.equal(r2.ok, true); assert.equal(r2.installed, false); assert.equal(called, 1);
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+
 console.log('\n' + pass + '/' + (pass + failed) + ' 通过');
 process.exit(failed ? 1 : 0);

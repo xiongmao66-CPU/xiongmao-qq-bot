@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { spawn, execFile } from 'node:child_process';
 import { paramsView, applyParams, PARAM_GROUPS } from './params-schema.mjs';
 import { handleSetupRoute } from './setup-routes.mjs';
-import { fetchLatestRelease, installLatest, readProjectVersion, checkNodeVersion, isNewerVersion } from './install-core.mjs';
+import { fetchLatestRelease, installLatest, readProjectVersion, checkNodeVersion, isNewerVersion, ensureLocalEmbedDeps } from './install-core.mjs';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -27,7 +27,8 @@ const PANEL_DEFAULTS = {
   qqExe: 'C:/OneBot/QQ.exe',
   panelPort: Number(process.env.PANEL_PORT || 3210),
   ttsStartScript: '',
-  snowlumaWebuiPort: 5099
+  snowlumaWebuiPort: 5099,
+  botQQ: ''
 };
 function loadPanelCfg() {
   try {
@@ -37,7 +38,8 @@ function loadPanelCfg() {
       qqExe: String(j.qqExe || PANEL_DEFAULTS.qqExe).replace(/\\\\/g, '/'),
       panelPort: Number(j.panelPort || PANEL_DEFAULTS.panelPort) || PANEL_DEFAULTS.panelPort,
       ttsStartScript: String(j.ttsStartScript || PANEL_DEFAULTS.ttsStartScript).replace(/\\\\/g, '/'),
-      snowlumaWebuiPort: Number(j.snowlumaWebuiPort || PANEL_DEFAULTS.snowlumaWebuiPort) || PANEL_DEFAULTS.snowlumaWebuiPort
+      snowlumaWebuiPort: Number(j.snowlumaWebuiPort || PANEL_DEFAULTS.snowlumaWebuiPort) || PANEL_DEFAULTS.snowlumaWebuiPort,
+      botQQ: /^\d{5,15}$/.test(String(j.botQQ || '').trim()) ? String(j.botQQ).trim() : ''
     };
   } catch {
     return { ...PANEL_DEFAULTS };
@@ -47,18 +49,22 @@ let PANEL_CFG = loadPanelCfg();
 let SNOWLUMA_DIR = PANEL_CFG.snowlumaDir;
 let QQ_EXE = PANEL_CFG.qqExe;
 let SNOWLUMA_WEBUI_PORT = PANEL_CFG.snowlumaWebuiPort;
+let BOT_QQ = PANEL_CFG.botQQ || '';
 /** 向导保存 panel.config.json 后热更新（端口/PANEL_PORT 仍需重启面板才变）。 */
 function reloadPanelConfig() {
   PANEL_CFG = loadPanelCfg();
   SNOWLUMA_DIR = PANEL_CFG.snowlumaDir;
   QQ_EXE = PANEL_CFG.qqExe;
   SNOWLUMA_WEBUI_PORT = PANEL_CFG.snowlumaWebuiPort;
+  BOT_QQ = PANEL_CFG.botQQ || '';
   try { TTS_START_SCRIPT = String(PANEL_CFG.ttsStartScript || '').replace(/\\\\/g, '/'); } catch {}
   return PANEL_CFG;
 }
 
 /** 机器人自己的 QQ 号：用桥接配置里的 accessToken 去匹配 SnowLuma 的 onebot_<uin>.json。 */
 function botUin() {
+  // 用户手动选择的机器人 QQ 号优先（面板 / 首次向导可配置，存在 launcher/panel.config.json 的 botQQ）。
+  if (BOT_QQ && /^\d{5,15}$/.test(BOT_QQ)) return BOT_QQ;
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(BRIDGE, 'config.json'), 'utf8'));
     const token = String(cfg.snowluma?.accessToken || '');
@@ -78,6 +84,30 @@ function botUin() {
   } catch {}
   return '';
 }
+/** 网关配置目录里的候选机器人 QQ 号（onebot_<uin>.json；附 token 匹配标记）。 */
+function botQqOptions() {
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(path.join(BRIDGE, 'config.json'), 'utf8').replace(/^\uFEFF/, '')); } catch {}
+  const token = String(cfg.snowluma?.accessToken || '');
+  const out = [];
+  try {
+    for (const f of fs.readdirSync(path.join(SNOWLUMA_DIR, 'config'))) {
+      const m = /^onebot_(\d+)\.json$/.exec(f);
+      if (!m) continue;
+      let tokenMatches = false;
+      try {
+        const j = JSON.parse(fs.readFileSync(path.join(SNOWLUMA_DIR, 'config', f), 'utf8'));
+        const nets = j?.networks || {};
+        const tokens = [...(nets.httpServers || []), ...(nets.wsServers || []), ...(nets.httpClients || [])].map((x) => String(x?.accessToken || ''));
+        tokenMatches = !!token && tokens.includes(token);
+      } catch {}
+      out.push({ uin: m[1], tokenMatches });
+    }
+  } catch {}
+  out.sort((a, b) => Number(b.tokenMatches) - Number(a.tokenMatches) || a.uin.localeCompare(b.uin));
+  return out;
+}
+
 const PORT = PANEL_CFG.panelPort;
 
 const LOGS = [
@@ -1377,6 +1407,11 @@ async function startAllParallel() {
     if (embedUp0) { stamp('embed'); return '向量服务：已在跑'; }
     const bat = path.join(LOCAL_EMBED_DIR, 'start.bat');
     if (!fs.existsSync(bat)) { stamp('embed'); return '向量服务：找不到 ' + bat; }
+    // 向量服务是记忆召回的一部分（必要组件）：先检测依赖是否齐全，缺了就补装，再启动。
+    try {
+      const depResult = ensureLocalEmbedDeps(BRIDGE, { log: (m) => bootLog(m) });
+      if (depResult && depResult.ok === false) { stamp('embed'); return '向量服务：依赖安装失败（' + String(depResult.error || '').split('\n').slice(-1)[0].slice(0, 160) + '）'; }
+    } catch (e) { stamp('embed'); return '向量服务：依赖检测失败 ' + (e?.message ?? e); }
     try { await startHiddenBat(bat, LOCAL_EMBED_DIR); }
     catch (e) { stamp('embed'); return '向量服务：启动失败 ' + e.message; }
     // 首次要加载 onnx 模型，给足 60 秒（实测冷启动约 3~10 秒）
@@ -2363,7 +2398,27 @@ const server = http.createServer(async (req, res) => {
         ok: true, qqExe: QQ_EXE, qqExeExists: fs.existsSync(QQ_EXE), snowlumaDir: SNOWLUMA_DIR,
         snowlumaDirExists: fs.existsSync(path.join(SNOWLUMA_DIR, 'launcher.bat')), snowlumaWebuiPort: SNOWLUMA_WEBUI_PORT,
         hasSnowlumaPassword: fs.existsSync(path.join(ROOT, '.snowluma-auth.json')),
+        botQQ: BOT_QQ, botQQCandidates: botQqOptions(), effectiveBotQQ: botUin(),
       });
+    }
+    // 面板里手动选择「机器人 QQ 号」：校验后写 panel.config.json 的 botQQ 并热更新。
+    if (url.pathname === '/api/panel-config' && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      let payload = {};
+      try { payload = JSON.parse(body || '{}'); } catch {}
+      const raw = String(payload.botQQ ?? '').trim();
+      if (raw && !/^\d{5,15}$/.test(raw)) return json(res, 200, { ok: false, error: '机器人 QQ 号格式无效（应为 5~15 位数字）' });
+      try {
+        const cfgFile = path.join(ROOT, 'panel.config.json');
+        let old = {};
+        try { old = JSON.parse(fs.readFileSync(cfgFile, 'utf8').replace(/^\uFEFF/, '')); } catch {}
+        old.botQQ = raw;
+        fs.writeFileSync(cfgFile, JSON.stringify(old, null, 2) + '\n', 'utf8');
+      } catch (e) { return json(res, 200, { ok: false, error: '写 panel.config.json 失败：' + (e?.message ?? e) }); }
+      reloadPanelConfig();
+      panelStateCache.t = 0; procCache = { t: 0, data: null };
+      return json(res, 200, { ok: true, botQQ: BOT_QQ, effectiveBotQQ: botUin(), detail: raw ? '机器人 QQ 号已设为 ' + raw : '已清空，改用自动识别' });
     }
     // 2026-11-16（借鉴肥鱼）：运行参数集中视图 + 保存（默认/推荐/范围 由 params-schema 定义）
     if (url.pathname === '/api/params' && req.method === 'GET') {

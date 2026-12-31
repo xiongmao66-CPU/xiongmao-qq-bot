@@ -61,6 +61,7 @@
     <div class="grid">
       <label>QQ.exe 路径 <input id="qqExe" type="text" placeholder="例如 C:/OneBot/QQ.exe" /></label>
       <label>OneBot 网关目录（SnowLuma）<input id="snowlumaDir" type="text" placeholder="目录里应有 launcher.bat" /></label>
+      <label>机器人 QQ 号（可选；留空自动从网关配置识别）<input id="botQQ" type="text" inputmode="numeric" placeholder="例如 1000000001" /></label>
       <label>SnowLuma 管理页端口 <input id="snowlumaWebuiPort" type="number" min="1024" max="65535" placeholder="5099" /></label>
       <label>SnowLuma 管理密码（可选，只存本机）<input id="snowlumaPassword" type="password" autocomplete="off" placeholder="已配置则留空保持" /></label>
     </div>
@@ -118,6 +119,7 @@ function fillForm(cfg, exists, panelFields) {
   const p = panelFields || {};
   $('qqExe').value = p.qqExe || '';
   $('snowlumaDir').value = p.snowlumaDir || '';
+  $('botQQ').value = p.botQQ || '';
   $('snowlumaWebuiPort').value = p.snowlumaWebuiPort || 5099;
   $('snowlumaPassword').value = '';
   $('snowlumaPassword').placeholder = p.hasSnowlumaPassword ? '已配置（留空保持不变）' : '可留空';
@@ -135,7 +137,7 @@ function collect() {
   fields.ownerQQ = $('ownerQQ').value.trim();
   fields.allow.private = $('allowPrivate').value.split(/[\s,，]+/).filter(Boolean);
   fields.allow.groups = $('allowGroups').value.split(/[\s,，]+/).filter(Boolean);
-  fields.panel = { qqExe: $('qqExe').value.trim(), snowlumaDir: $('snowlumaDir').value.trim(), snowlumaWebuiPort: $('snowlumaWebuiPort').value.trim() };
+  fields.panel = { qqExe: $('qqExe').value.trim(), snowlumaDir: $('snowlumaDir').value.trim(), snowlumaWebuiPort: $('snowlumaWebuiPort').value.trim(), botQQ: $('botQQ').value.trim() };
   const sp = $('snowlumaPassword').value.trim(); if (sp) fields.snowlumaPassword = sp;
   return fields;
 }

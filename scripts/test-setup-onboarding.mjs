@@ -67,6 +67,13 @@ t('saveSetupConfig 同时保存面板路径配置与 SnowLuma 管理密码（密
   assert.ok(!cfgText.includes('snowlumaPassword'), '密码字段不应进 config.json');
 });
 
+t('saveSetupConfig 支持面板机器人 QQ 号（botQQ）校验', () => {
+  const r = core.saveSetupConfig(project, { ownerQQ: '10001', allow: { private: ['10001'] }, panel: { botQQ: '1000000001' } });
+  assert.ok(r.panelConfig && fs.existsSync(r.panelConfig));
+  assert.equal(JSON.parse(fs.readFileSync(r.panelConfig, 'utf8')).botQQ, '1000000001');
+  assert.throws(() => core.saveSetupConfig(project, { panel: { botQQ: 'abc' } }), /QQ/);
+});
+
 t('saveSetupConfig 创建备份并可读取回', () => {
   fs.writeFileSync(path.join(project, 'config.json'), JSON.stringify({ existing: true }));
   const r = core.saveSetupConfig(project, { ownerQQ: '10001', allow: { private: ['10001'] } });
