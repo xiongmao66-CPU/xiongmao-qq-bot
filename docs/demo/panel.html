@@ -119,11 +119,6 @@
   .col{min-width:0}
 
   /* 通用键值行 */
-  .rows{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:4px 18px;box-shadow:var(--shadow)}
-  .row{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px dashed #ece7dd;font-size:13.5px}
-  .row:last-child{border-bottom:0}
-  .row .k{color:#40506a;white-space:nowrap}
-  .row .v{text-align:right;font-weight:700;color:var(--ink);line-height:1.4;word-break:break-word}
   .v.ok{color:var(--ok)} .v.bad{color:var(--bad)} .v.warn{color:var(--warn)}
   .v small{display:block;font-weight:400;color:var(--muted);margin-top:3px;font-size:12.5px}
 
@@ -387,11 +382,6 @@
             <button class="small" data-act="resume">恢复</button>
           </div>
         </section>
-
-        <section class="section">
-          <h3>状态快照</h3>
-          <div class="rows" id="statsRows"><div class="row"><div class="k">读取中…</div><div class="v"></div></div></div>
-        </section>
       </div>
 
       <div class="col">
@@ -551,8 +541,7 @@ function render(s) {
   renderBotState(s);
   // GPT-SoVITS 语音合成状态（2026-12-25）
   renderTtsState(s.tts || null);
-  // 状态快照 + 运维任务（2026-11-18 面板整合）
-  renderStats(s.stats);
+  // 运维任务（2026-11-18 面板整合）
   renderJob(s.job);
   $('cardOnline').querySelector('span:last-child').textContent = online ? '在线' : '离线';
   // stamp
@@ -665,24 +654,6 @@ function renderTtsState(t) {
   show('tts-enable-btn', !modelOn || !t.online);
   show('tts-disable-btn', modelOn);
   show('tts-reset-btn', !!(modelOn && t.online && g.tripped));
-}
-
-function renderStats(st) {
-  const el = $('statsRows');
-  if (!el) return;
-  if (!st) { el.innerHTML = '<div class="row"><div class="k">状态快照</div><div class="v">读取中…</div></div>'; return; }
-  const s = st.sessions || {};
-  const disk = st.disk || {};
-  const rows = [
-    ['会话总数', `${s.total ?? '—'} 个（未归组 ${s.ungrouped ?? '—'}）`],
-    ['机器人的会话', `${s.bot ?? '—'} 个`],
-    ['工作区', `${st.workspaces ?? '—'} 个`],
-    ['MCP 工具', st.mcpTools ? `${st.mcpTools} 个` : '未检查（点 MCP 检查）'],
-    ['磁盘可用', `C ${disk.c ?? '—'} GB / D ${disk.d ?? '—'} GB`],
-    ['桥接日志报错行', String(st.logErrors24h ?? '—')],
-    ['最近备份', st.backupDay || '—'],
-  ];
-  el.innerHTML = rows.map(([k, v]) => `<div class="row"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
 }
 
 function renderJob(job) {

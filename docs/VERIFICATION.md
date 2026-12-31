@@ -2,6 +2,11 @@
 
 **这一版的公开仓库副本通过了离线回归。** 32 个测试文件以 Node.js v24.22.1 运行、全部退出码为 0。此验证未登录真实 QQ、未启动维护实例、未从公开版发出任何消息。
 
+## 2026-12-31 · 删除面板「状态快照」区块
+
+- `launcher/index.html`：删除「状态快照」section（7 行数据）、`renderStats(s.stats)` 调用、`renderStats` 函数定义、以及不再使用的 `.rows/.row` CSS；`docs/demo/panel.html` 同步。
+- 重截 `docs/screenshots/panel.png`：无头 Edge 打开演示页，1440×1852 整页（346,353 B），pageerror 0；README alt 去掉「状态快照」；离线测试 32/32。服务端 `/api/state.stats` 未动。
+
 ## 2026-12-31 · 启动全部只起机器人需要的服务
 
 - 用户要求：软件只需要拉起对机器人有用的东西，语音模型是选择性拉起、不能一次性全塞到用户电脑里；向量服务是组成记忆的一部分、必要的拉起项目。改 `launcher/server.mjs`：`startAllParallel` 不再探测 TTS 端口、不再 `ensureTtsWarmup('start:all')`、notes 去掉语音模型项（保留 QQ/SnowLuma/网关/kl/向量/桥接）；`ensureTtsWarmup` 默认 src 改为 tts:enable，唯一调用点是 `tts:enable`。向量服务 embedJob 保留不变。

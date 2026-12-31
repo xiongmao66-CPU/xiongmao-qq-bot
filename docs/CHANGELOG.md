@@ -2,6 +2,10 @@
 
 ### v0.3.3 之后（未发版）
 
+- **删除面板的「状态快照」区块。** 用户要求把公开面板的「状态快照」这一块（会话总数、机器人的会话、工作区、MCP 工具、磁盘可用、桥接日志报错行、最近备份）删掉：`launcher/index.html` 移除该 section、render 调用、`renderStats` 函数及对应 CSS；`docs/demo/panel.html` 同步；`docs/screenshots/panel.png` 重新截图为 1440×1852（346,353 B）；README 截图 alt 文案去掉「状态快照」。服务端 `/api/state` 的 `stats` 字段保留（不影响 API）。
+
+### v0.3.3 之后（未发版）
+
 - **「启动全部」只拉起机器人真正需要的服务。** `launcher/server.mjs` 的 `startAllParallel` 去掉语音模型（GPT-SoVITS）探测与后台加载：启动全部只起 QQ、OneBot 网关、kl、向量服务与桥接（向量服务是记忆召回的一部分，必要的）。语音模型是可选组件，改成只在面板点「启用语音模型」(tts:enable) 时才启动，不再随 start:all 把大模型塞进用户电脑；`docs/ARCHITECTURE.md`、`docs/PITFALLS.md`、`docs/VOICE.md`、`src/tts-warmup-wait.js` 与面板/演示页的 TTS 文案同步（卡片标题「语音模型 · GPT-SoVITS（可选）」、离线提示改为「可选组件，点启用才会拉起」）。
 - 本轮前面两节所述的未签名说明与上游来源重写同属 v0.3.3 之后的未发版改动。
 
