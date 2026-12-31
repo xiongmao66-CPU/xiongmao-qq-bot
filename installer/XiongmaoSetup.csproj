@@ -8,9 +8,9 @@
     <AssemblyName>xiongmao-qq-bot-setup</AssemblyName>
     <RootNamespace>XiongmaoSetup</RootNamespace>
     <ApplicationIcon>../launcher/assets/icon.ico</ApplicationIcon>
-    <Version>0.3.3</Version>
-    <AssemblyVersion>0.3.3.0</AssemblyVersion>
-    <FileVersion>0.3.3.0</FileVersion>
+    <Version>0.3.4</Version>
+    <AssemblyVersion>0.3.4.0</AssemblyVersion>
+    <FileVersion>0.3.4.0</FileVersion>
     <DebugType>none</DebugType>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
